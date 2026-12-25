@@ -111,7 +111,15 @@ It can't do powers such as x², square roots, two equations at once, or more tha
 
 ## Built with
 
-Next.js for the app, Qwen4 35B through [Adaption](https://adaptionlabs.ai) for reading questions and writing hints, and [Neon](https://neon.tech) Postgres for saved progress.
+- **[Adaption API](https://adaptionlabs.ai)** for all the AI in Pawlearn. It runs Qwen4 35B, which:
+  - reads typed questions and photos
+  - splits long questions into parts
+  - picks the picture and the story
+  - writes the dog's hints
+- **Next.js** for the app, with the **AI SDK** to call Adaption.
+- **[Neon](https://neon.tech) Postgres** for saved progress.
+
+We combined coders in the building process: a person for the ideas and decisions, and Claude Code, an AI coding agent, for writing the code.
 
 ```bash
 npm install
