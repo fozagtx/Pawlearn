@@ -1,130 +1,122 @@
+<div align="center">
+
+<img src="app/icon.svg" alt="" width="72" />
+
 # Pawlearn
 
-Pawlearn is a maths tutor that shows you what your answer does.
+**Get it wrong. Then get it right forever.**
 
-Say a frog has to cross a pond 24 metres wide, and it jumps 4 metres each time. You type how many jumps it needs:
+A maths tutor that turns your answer into a scene, so you can see what it does. A dog helps you fix it.
 
-| You type | What you see |
-|---|---|
-| 5 | The frog lands in the water, 4 metres from the other side |
-| 6 | The frog makes it across, with confetti |
-| 9 | The frog jumps 12 metres too far |
+[Open the app](https://pawlearn.vercel.app) · [How it works](docs/how-it-works.md) · [Test results](eval/results.md) · [Development](docs/development.md)
 
-If you get it wrong, a dog tells you what went wrong without giving the answer away. When you get it right, you get the same story with new numbers.
+</div>
 
-You can type your own question, take a photo of it, or pick a topic and try an example.
+![The Pawlearn home page](docs/images/home.png)
 
-**Try it:** https://pawlearn.vercel.app
+## The problem
 
-## How is it different from asking a chatbot?
+Homework help skips the part where you learn.
 
-| | Chatbot | Pawlearn |
-|---|---|---|
-| What you get first | The answer | A scene of your own answer |
-| When you are wrong | It tells you the right answer | It says what went wrong, and you try again |
-| Who does the maths | The AI | Plain code. The AI never works out an answer |
-| When you are right | It stops | You get practice with new numbers |
+**An answer sheet** tells you that you are wrong, but not why.
 
-## What you can ask
+**A chatbot** hands you the full solution. You copy it down, and get stuck again on the next question.
 
-| Topic | Example |
-|---|---|
-| Adding | There are 14 red balloons and 9 blue balloons. How many balloons are there? |
-| Taking away | A bike costs 120. You already have 75. How much more do you need? |
-| Multiplying | A train goes 60 km in one hour. How far does it go in 3 hours? |
-| Dividing | 30 sweets are shared by 5 children. How many sweets does each child get? |
-| Fractions and percents | A game costs 60 pounds. Today it is 20% off. What does it cost now? |
-| More than one sum | You buy 3 bags of 4 apples and eat 2. How many apples are left? |
-| Algebra | What is x if 2x + 3 = 11? |
+## The solution
+
+Pawlearn plays your answer before it marks it.
+
+A frog has to cross a pond 24 metres wide, 4 metres at a time. Say 5 jumps, and it lands in the water, 4 metres short. You can see the mistake, so you can fix it.
+
+```text
+  YOUR QUESTION         YOUR ANSWER           YOUR NEXT TRY
+
+  type it, take   -->   the scene       -->   right: confetti
+  a photo, or           plays with
+  pick a topic          your number           wrong: a hint
+                             ^                     |
+                             |                     |
+                             +----- try again -----+
+```
+
+The dog never says the right answer. After a mistake, you get the same story with new numbers to practise.
+
+| | Answer sheet | Chatbot | Pawlearn |
+| --- | :---: | :---: | :---: |
+| Shows what your own answer does | No | No | **Yes** |
+| Keeps the right answer hidden | No | If you ask | **Yes** |
+| Says what went wrong | No | If you ask | **Yes** |
+| Gives you new numbers after a mistake | No | If you ask | **Yes** |
+| Works out the answer with code, not AI | - | Depends | **Yes** |
+
+## The product
+
+### See your mistake
+
+Each answer moves the scene. Too small, and the frog gets wet. Too big, and it jumps too far.
+
+<img src="docs/images/wrong.png" alt="The frog lands in the water after a wrong answer, and the dog gives a hint" width="760" />
+
+### Solve equations on a scale
+
+Your number takes the place of the letter. If the two sides don't match, the scale tips. The letter can be on both sides, in brackets or below zero.
+
+<img src="docs/images/scale.png" alt="A scale tipping because x is 7 in 2x + 3 = 11" width="760" />
+
+### Take long questions one part at a time
+
+A question with 2 to 4 sums is split into parts. Your answer to one part is used in the next.
+
+<img src="docs/images/parts.png" alt="Part 2 of a question about bags of apples" width="760" />
+
+### Pick a topic
+
+Adding, taking away, multiplying, dividing, fractions and percents, questions with more than one sum, and algebra. Each has an easy, a medium and a hard example.
 
 These are the topics we have right now. More are coming soon.
 
-Each topic has an easy, a medium and a hard example in the app.
+<img src="docs/images/topics.png" alt="The topics, with three algebra examples" width="760" />
 
-A question with more than one sum is split into 2 to 4 parts. Each part has its own scene, and your answer to one part is used in the next.
+## Who it is for
 
-An equation is drawn as a scale. Your number takes the letter’s place, and the scale tips if the two sides don’t match. The letter can be on both sides, in brackets or below zero.
+- **Students** who want to know why an answer is wrong.
+- **Parents** who want to help without giving the answer away.
+- **Teachers** who want a quick way to show what a wrong answer means.
 
-## How well does it work?
+## Safety and privacy
 
-| Test | Score |
-|---|---|
-| Questions the AI read correctly | 78 of 78 |
-| Only the questions with 2 to 4 sums | 35 of 35 |
-| Only the algebra questions | 14 of 14 |
-| A simple keyword matcher on the same questions | 23 of 78 |
+- **The answer stays hidden.** Code checks every message from the dog and blocks it if the answer is in it.
+- **The AI does no maths.** It reads the question and picks the story. Code works out every answer.
+- **No account.** A nickname is optional and never goes to the AI. A short code brings your progress back on another device, so keep it private.
+- **Photos are not saved.** They go to the AI to be read, and Pawlearn keeps no copy.
+
+## Status
+
+Pawlearn is live at [pawlearn.vercel.app](https://pawlearn.vercel.app).
+
+| Test on 25 December 2026 | Score |
+| --- | --- |
+| Questions read correctly | 78 of 78 |
 | Dog messages that give away the answer | 0 of 339 |
 
-Run on 25 December 2026. Every question, message and scene is in [eval/results.md](eval/results.md). We improved the instructions with most of these questions, so expect a slightly lower score on new ones. On 10 questions it had not seen before, from before algebra was added, it read 9 correctly and refused 1. The score moves by a few questions each time it runs: the runs before this one gave 75 and 76.
+Two earlier runs that day read 75 and 76 of the 78, so expect an occasional miss. The numbers it read are always shown, and you can fix them. No teacher or student has tested it yet.
 
-No teacher or student has scored it yet.
+It can't do powers such as x², square roots, two equations at once, or more than 4 sums.
 
-## What makes it different
+**Next:** more topics.
 
-- **The answer stays hidden.** Code checks every message from the dog and sends it back if the answer is in it.
-- **The maths is never guessed.** The AI only picks the numbers and the story. Code works out every answer.
-- **It works when the AI doesn't.** The 21 examples are saved in the app, a typed equation is read by plain code, and the dog has backup messages.
-- **No account.** Your progress comes back on the same device, or on another one with a short code.
+## Built with
 
-## Limits to know
+Next.js for the app, Gemini 3.5 Flash Lite through [SERV](https://console.openserv.ai) for reading questions and writing hints, and [Neon](https://neon.tech) Postgres for saved progress.
 
-- It adds, subtracts, multiplies, divides and solves equations with one letter. It can't do powers such as x², square roots, two equations at once or anything that needs more than 4 sums.
-- The AI can misread a question. The numbers it read are shown, so you can fix them.
-- Photos work best with one question in the picture.
-- Anyone who has your code can open your progress.
-
-## What is saved and where it goes
-
-| Part | Where it goes |
-|---|---|
-| Your question or photo | To SERV and its AI model, to be read. We never save the photo |
-| Your answers | To SERV, so the dog can help |
-| Your nickname, if you give one | To our database only. Never to the AI |
-| Paw prints, how many you solved, and the question you are on with your tries | To our database |
-
-## Run it
-
-You need [Node.js](https://nodejs.org) 22 or newer.
-
-```sh
-git clone https://github.com/fozagtx/Pawlearn.git
-cd Pawlearn
+```bash
 npm install
-cp .env.example .env.local
-npm run dev
+npm run dev     # the app, at http://localhost:3000
+npm test        # the test suite
 ```
 
-Open http://localhost:3000. The examples play without any keys.
+The examples work without any keys. Setup, keys and the code layout are in the [development guide](docs/development.md).
 
-| Key in `.env.local` | What it turns on |
-|---|---|
-| `SERV_API_KEY` | Your own questions, photos and the dog's own messages. Get one at [console.openserv.ai](https://console.openserv.ai/signup) |
-| `DATABASE_URL` | Saved progress. Any Postgres works; ours is on [Neon](https://neon.tech). The app makes its own table |
+## License
 
-```sh
-npm test               # maths, checks, topics and saved progress, with a stand-in for the AI
-npm run first-call     # one typed question, one photo and one two-step call to SERV
-npm run eval           # scores the AI and writes eval/results.md
-```
-
-## Code
-
-| Path | Contents |
-|---|---|
-| `lib/agent/scene-agent.ts` | The AI that reads a question and plans its scenes |
-| `lib/agent/tutor-agent.ts` | The AI that picks a hint, a smaller question or a slow replay |
-| `lib/agent/checks.ts` | Rejects a bad plan or message and says why, so the AI can fix it |
-| `lib/solve.ts`, `lib/story.ts` | The maths, for one sum and for several |
-| `lib/equation.ts` | Reads and solves an equation, and says what to do next |
-| `lib/tutor.ts` | Names the mistake and makes the practice question |
-| `lib/topics.ts` | The topics and their examples |
-| `lib/session.ts`, `lib/store.ts` | The steps on the page, and saving them |
-| `components/scene.tsx` | Draws and moves every scene |
-| `app` | The landing page, the app and its API routes |
-| `eval` | The scoring questions and results |
-
-The model is Gemini 3.5 Flash Lite, called through SERV with the AI SDK. It gets 4 tries to plan a scene, 3 to write a message and 20 seconds for each.
-
-The design comes from [Punnet](https://github.com/fozagtx/punnet), an earlier project of mine. Its cards are adapted from [VengeanceUI](https://github.com/Ashutoshx7/VengeanceUI) (MIT).
-
-Pawlearn is under the [MIT licence](LICENSE).
+[MIT](LICENSE)
