@@ -10,7 +10,7 @@ Say a frog has to cross a pond 24 metres wide, and it jumps 4 metres each time. 
 | 6 | The frog makes it across, with confetti |
 | 9 | The frog jumps 12 metres too far |
 
-If you get it wrong, a dog tells you what went wrong without giving the answer away. When you get it right, you get the same story with new numbers.
+If you get it wrong, a dog tells you what went wrong without giving the answer away. Once you work it out, you get the same story with new numbers to practise on. If you are right first time, you earn a paw print.
 
 You can type your own question, take a photo of it, or pick a topic and try an example.
 
@@ -23,7 +23,7 @@ You can type your own question, take a photo of it, or pick a topic and try an e
 | What you get first | The answer | A scene of your own answer |
 | When you are wrong | It tells you the right answer | It says what went wrong, and you try again |
 | Who does the maths | The AI | Plain code. The AI never works out an answer |
-| When you are right | It stops | You get practice with new numbers |
+| When you work it out | It stops | You get practice with new numbers |
 
 ## What you can ask
 
@@ -49,13 +49,13 @@ An equation is drawn as a scale. Your number takes the letter’s place, and the
 
 | Test | Score |
 |---|---|
-| Questions the AI read correctly | 78 of 78 |
+| Questions read correctly | 78 of 78 |
 | Only the questions with 2 to 4 sums | 35 of 35 |
 | Only the algebra questions | 14 of 14 |
 | A simple keyword matcher on the same questions | 23 of 78 |
 | Dog messages that give away the answer | 0 of 339 |
 
-Run on 25 December 2026. Every question, message and scene is in [eval/results.md](eval/results.md). We improved the instructions with most of these questions, so expect a slightly lower score on new ones. On 10 questions it had not seen before, from before algebra was added, it read 9 correctly and refused 1. The score moves by a few questions each time it runs: the runs before this one gave 75 and 76.
+Run on 25 December 2026. Plain code read 6 of the 78 questions, because they are typed equations. The AI read the rest. Every question, message and scene is in [eval/results.md](eval/results.md). We improved the instructions with most of these questions, so expect a slightly lower score on new ones. On 10 questions it had not seen before, from before algebra was added, it read 9 correctly and refused 1. The score moves by a few questions each time it runs: the runs before this one gave 75 and 76.
 
 No teacher or student has scored it yet.
 
@@ -77,7 +77,7 @@ No teacher or student has scored it yet.
 
 | Part | Where it goes |
 |---|---|
-| Your question or photo | To SERV and its AI model, to be read. We never save the photo |
+| Your question or photo | To SERV and its AI model, to be read. A plain typed equation skips this step. We never save the photo |
 | Your answers | To SERV, so the dog can help |
 | Your nickname, if you give one | To our database only. Never to the AI |
 | Paw prints, how many you solved, and the question you are on with your tries | To our database |
