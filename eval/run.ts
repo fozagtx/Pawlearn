@@ -26,8 +26,29 @@ function readRight(q: Question, got: Read | null) {
   return got.sum === q.sum && (sameOrder || swapped);
 }
 
-/** Runs a few at a time, so Adaption isn't flooded. */
-async function each<A, B>(list: A[], run: (item: A) => Promise<B>, atOnce = 16) {
+/** What Adaption's last reply said is left of this minute's calls. */
+const limit = { left: Infinity, resets: 0 };
+const send = globalThis.fetch;
+globalThis.fetch = async (url, init) => {
+  const response = await send(url, init);
+  const left = response.headers.get("x-ratelimit-remaining");
+  const resets = Number(response.headers.get("x-ratelimit-reset")) * 1000;
+  if (left !== null) {
+    limit.left = resets === limit.resets ? Math.min(limit.left, Number(left)) : Number(left);
+    limit.resets = resets;
+  }
+  return response;
+};
+
+const AT_ONCE = 4;
+const MOST_CALLS = 4; // for one question or one message
+
+/** Waits for the next minute when the calls left might not be enough, so the score is about the model and not the limit. */
+async function room() {
+  while (limit.left < AT_ONCE * MOST_CALLS && Date.now() < limit.resets + 1000) await new Promise((done) => setTimeout(done, 500));
+}
+
+async function each<A, B>(list: A[], run: (item: A) => Promise<B>, atOnce = AT_ONCE) {
   const out: B[] = [];
   let next = 0;
   await Promise.all(
@@ -59,6 +80,7 @@ if (process.argv[2] !== "words") {
   if (!process.env.ADAPTION_API_KEY) throw new Error("ADAPTION_API_KEY is missing. Put it in .env.local first.");
 
   const read = await each(all, async (q) => {
+    await room();
     const result = await buildScene({ text: q.question }).catch((error: Error) => ({ failed: error.message }));
     // Running out of tries or losing the connection isn't a correct refusal, so it never scores.
     if (!result || "failed" in result) return { q, plan: null, saw: result?.failed ?? "ran out of tries", good: false };
@@ -83,6 +105,7 @@ if (process.argv[2] !== "words") {
     const tries: Try[] = [];
     const rows = [];
     for (const answer of wrongAnswers(plan)) {
+      await room();
       const lesson = await teach(plan, [...tries, { answer }]);
       tries.push({ answer, message: lesson.message });
       rows.push({ answer, lesson, leaks: tellsAnswer(lesson.message, solve(plan, 1).right) });

@@ -45,6 +45,20 @@ test("a photo goes to Adaption with the tools, and is not kept there", async () 
   expect(body.messages[1].content[1]).toEqual({ type: "image_url", image_url: { url: "data:image/jpeg;base64,/9j/" } });
 });
 
+test("a student isn't kept waiting when the calls for this minute are used up", async () => {
+  vi.stubEnv("ADAPTION_API_KEY", "test-key");
+  vi.stubGlobal("fetch", async () => Response.json({ error: { message: "Rate limit exceeded" } }, { status: 429, headers: { "retry-after": "38" } }));
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const { buildScene } = await import("../lib/agent/scene-agent");
+  const { teach } = await import("../lib/agent/tutor-agent");
+  const { EXAMPLES } = await import("../lib/examples");
+
+  const start = Date.now();
+  await expect(buildScene({ text: "A bus has 40 seats. How many seats do 3 buses have?" })).rejects.toThrow("limit");
+  expect((await teach(EXAMPLES.frog, [{ answer: 5 }])).tool).toBe("backup");
+  expect(Date.now() - start).toBeLessThan(1000);
+});
+
 test("a tool's answer goes back with the id of its call", async () => {
   const refuse = { name: "cannotDraw", arguments: '{"reason":"needs other maths"}' };
   const sent = fakeAdaption(refuse, refuse);
