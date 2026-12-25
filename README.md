@@ -119,6 +119,8 @@ It can't do powers such as x², square roots, two equations at once, or more tha
 - **Next.js** for the app, with the **AI SDK** to call Adaption.
 - **[Neon](https://neon.tech) Postgres** for saved progress.
 
+We combined coders in the building process: a person for the ideas and decisions, and Claude Code, an AI coding agent, for writing the code.
+
 ```bash
 npm install
 npm run dev     # the app, at http://localhost:3000
