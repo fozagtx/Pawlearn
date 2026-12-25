@@ -2,6 +2,7 @@
 import { useEffect, useEffectEvent, useState } from "react";
 
 import { prefersReducedMotion } from "@/components/fx/particles";
+import { isEquation, read, showNumber, type Equation, type Task } from "@/lib/equation";
 import type { Plan } from "@/lib/plan";
 import { solve } from "@/lib/solve";
 
@@ -51,11 +52,19 @@ function Emoji({ x, y, size = 30, flip = false, children }: EmojiProps) {
 }
 
 /** Draws the student's answer. With no answer yet, it shows the scene at its start. */
-export function Scene({ plan, answer: given, className, ...clock }: { plan: Plan; answer: number | null; className?: string } & Omit<Clock, "playing">) {
+export function Scene({ plan, answer: given, className, ...clock }: { plan: Task; answer: number | null; className?: string } & Omit<Clock, "playing">) {
   const seconds = useSeconds({ playing: given !== null, ...clock });
   const answer = given ?? 0;
   const { sentence } = solve(plan, answer);
   const label = given === null ? "The scene, ready to play." : seconds < LENGTH ? "The scene is playing." : sentence;
+
+  if (isEquation(plan)) {
+    return (
+      <svg viewBox="0 0 500 220" role="img" aria-label={given === null ? "A level scale with one side of the equation on each side." : label} className={className}>
+        <Balance task={plan} answer={given} seconds={seconds} />
+      </svg>
+    );
+  }
 
   // Sharing needs whole numbers that fit on the plates. Anything else is drawn as a box filling up.
   const fits = plan.sum === "divide" && plan.second <= 8 && plan.first <= 60;
@@ -158,6 +167,92 @@ function Share({ plan, answer, seconds }: Props) {
       {items.map((item, i) => (
         <Emoji key={i} x={item.x} y={item.y} size={18}>{plan.thing}</Emoji>
       ))}
+    </>
+  );
+}
+
+const ARM = 125;
+
+/** A scale with one side of the equation on each side. The student's number takes the letter's place, then the heavier side drops. */
+function Balance({ task, answer, seconds }: { task: Equation; answer: number | null; seconds: number }) {
+  const { letter, left, right } = read(task);
+  const { made, target, result } = solve(task, answer ?? 0);
+  const swapped = answer !== null && seconds > 0.6;
+  const swing = answer === null ? 0 : Math.max(0, seconds - 1.4);
+
+  const heavier = 6 + 8 * Math.min(1, Math.abs(made - target) / Math.max(Math.abs(made), Math.abs(target), 1));
+  const settle = Math.exp(-2.4 * swing);
+  const tilt = result === "right" ? 5 * settle * Math.sin(7 * swing) : Math.sign(made - target) * heavier * (1 - settle * Math.cos(5 * swing));
+  const angle = (tilt * Math.PI) / 180;
+  const across = Math.cos(angle) * ARM;
+  const drop = Math.sin(angle) * ARM;
+
+  return (
+    <g className="font-display" fontWeight="600" textAnchor="middle">
+      <path d="M250 50V204M196 206H304" stroke={INK} strokeWidth="7" strokeLinecap="round" />
+      <path d={`M${250 - across} ${50 + drop}L${250 + across} ${50 - drop}`} stroke={INK} strokeWidth="7" strokeLinecap="round" />
+      <circle cx="250" cy="50" r="9" fill={YELLOW} stroke={INK} strokeWidth="3" />
+      {[
+        { side: left, x: 250 - across, y: 50 + drop, weight: made },
+        { side: right, x: 250 + across, y: 50 - drop, weight: target },
+      ].map(({ side, x, y, weight }, i) => (
+        <g key={i} transform={`translate(${x} ${y})`}>
+          <path d="M-92 82L0 0L92 82" fill="none" stroke={LINE} strokeWidth="2.5" />
+          <Load side={side} letter={letter} value={swapped ? answer : null} />
+          <rect x="-98" y="82" width="196" height="8" rx="4" fill={INK} />
+          {swing > 0 && (
+            <text y="112" fontSize="20" fill={INK}>
+              {showNumber(weight)}
+            </text>
+          )}
+        </g>
+      ))}
+    </g>
+  );
+}
+
+type Side = ReturnType<typeof read>["left"];
+
+/** What stands on one side: a box for each letter and a weight for the number, or one box with the whole side written on it. */
+function Load({ side, letter, value }: { side: Side; letter: string; value: number | null }) {
+  const { times, plus, text } = side;
+  const boxes = Number.isInteger(times) && times >= 0 && times <= 4 && plus >= 0 && !/[(/×−]/.test(text) ? times : null;
+  const number = showNumber(plus);
+  const wide = Math.max(34, number.length * 12 + 14);
+  const shown = value === null ? letter : showNumber(value);
+
+  if (boxes === null) {
+    const written = value === null ? text : text.replace(new RegExp(`(\\d)?${letter}`, "g"), (_, before = "") => `${before}${before ? "×" : ""}${value < 0 ? `(${shown})` : shown}`);
+    return (
+      <>
+        <rect x="-86" y="42" width="172" height="40" rx="6" fill={YELLOW} stroke={INK} strokeWidth="2.5" />
+        <text y="69" fontSize={Math.min(21, 280 / written.length)} fill={INK}>
+          {written}
+        </text>
+      </>
+    );
+  }
+
+  const hasNumber = plus > 0 || boxes === 0;
+  const width = boxes * 36 + (hasNumber ? wide : -2);
+  return (
+    <>
+      {Array.from({ length: boxes }, (_, i) => (
+        <g key={i} transform={`translate(${-width / 2 + i * 36} 48)`}>
+          <rect width="34" height="34" rx="5" fill={YELLOW} stroke={INK} strokeWidth="2.5" />
+          <text x="17" y="24" fontSize={shown.length > 2 ? 34 / shown.length + 3 : 20} fill={INK}>
+            {shown}
+          </text>
+        </g>
+      ))}
+      {hasNumber && (
+        <g transform={`translate(${-width / 2 + boxes * 36} 48)`}>
+          <rect width={wide} height="34" rx="5" fill={INK} />
+          <text x={wide / 2} y="24" fontSize="20" fill={WHITE}>
+            {number}
+          </text>
+        </g>
+      )}
     </>
   );
 }

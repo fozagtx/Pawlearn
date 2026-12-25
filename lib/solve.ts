@@ -1,6 +1,6 @@
+import { isEquation, solveEquation, type Task } from "./equation";
+import { tidy } from "./numbers";
 import type { Plan } from "./plan";
-
-const tidy = (n: number) => Math.round(n * 100) / 100;
 
 // Rounding up or down uses the exact number, because 2.002 buses is 3 buses.
 // The tiny amount cancels the errors computers make with decimals, such as 0.3 / 0.1 = 2.9999999999999996.
@@ -29,7 +29,8 @@ function justOne(sentence: string) {
   });
 }
 
-export function solve(plan: Plan, answer: number) {
+export function solve(plan: Task, answer: number) {
+  if (isEquation(plan)) return solveEquation(plan, answer);
   const { sum, first, second, round } = plan;
 
   const exact = work(sum, first, second);

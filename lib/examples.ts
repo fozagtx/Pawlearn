@@ -1,3 +1,4 @@
+import type { Equation, Task } from "./equation";
 import type { Plan } from "./plan";
 import type { Story } from "./story";
 
@@ -95,9 +96,13 @@ export const EXAMPLES = {
   },
 } satisfies Record<string, Plan>;
 
-export type ExampleName = keyof typeof EXAMPLES;
+export const EQUATION_EXAMPLE: Equation = { question: "What is x if 2x + 3 = 11?", equation: "2x + 3 = 11" };
 
-export const isExample = (name: string | null): name is ExampleName => name !== null && Object.hasOwn(EXAMPLES, name);
+const LINKED = { ...EXAMPLES, scale: EQUATION_EXAMPLE } satisfies Record<string, Task>;
+export type ExampleName = keyof typeof LINKED;
+
+/** The example a link on the landing page asks for. */
+export const exampleNamed = (name: string | null): Task | null => (name !== null && Object.hasOwn(LINKED, name) ? LINKED[name as ExampleName] : null);
 
 /** A saved question with two sums. */
 export const STORY_EXAMPLE: Story = {

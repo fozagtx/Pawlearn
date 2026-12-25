@@ -35,21 +35,27 @@ You can type your own question, take a photo of it, or pick a topic and try an e
 | Dividing | 30 sweets are shared by 5 children. How many sweets does each child get? |
 | Fractions and percents | A game costs 60 pounds. Today it is 20% off. What does it cost now? |
 | More than one sum | You buy 3 bags of 4 apples and eat 2. How many apples are left? |
+| Algebra | What is x if 2x + 3 = 11? |
+
+These are the topics we have right now. More are coming soon.
 
 Each topic has an easy, a medium and a hard example in the app.
 
 A question with more than one sum is split into 2 to 4 parts. Each part has its own scene, and your answer to one part is used in the next.
 
+An equation is drawn as a scale. Your number takes the letter’s place, and the scale tips if the two sides don’t match. The letter can be on both sides, in brackets or below zero.
+
 ## How well does it work?
 
 | Test | Score |
 |---|---|
-| Questions the AI read correctly | 59 of 59 |
-| Only the questions with 2 to 4 sums | 34 of 34 |
-| A simple keyword matcher on the same questions | 19 of 59 |
-| Dog messages that give away the answer | 0 of 294 |
+| Questions the AI read correctly | 78 of 78 |
+| Only the questions with 2 to 4 sums | 35 of 35 |
+| Only the algebra questions | 14 of 14 |
+| A simple keyword matcher on the same questions | 23 of 78 |
+| Dog messages that give away the answer | 0 of 339 |
 
-Run on 25 December 2026. Every question, message and scene is in [eval/results.md](eval/results.md). We improved the instructions with most of these questions, so expect a slightly lower score on new ones. On 10 questions it had not seen before, it read 9 correctly and refused 1. The score moves by a question or so each time it runs.
+Run on 25 December 2026. Every question, message and scene is in [eval/results.md](eval/results.md). We improved the instructions with most of these questions, so expect a slightly lower score on new ones. On 10 questions it had not seen before, from before algebra was added, it read 9 correctly and refused 1. The score moves by a few questions each time it runs: the runs before this one gave 75 and 76.
 
 No teacher or student has scored it yet.
 
@@ -57,12 +63,12 @@ No teacher or student has scored it yet.
 
 - **The answer stays hidden.** Code checks every message from the dog and sends it back if the answer is in it.
 - **The maths is never guessed.** The AI only picks the numbers and the story. Code works out every answer.
-- **It works when the AI doesn't.** The 18 examples are saved in the app, and the dog has backup messages.
+- **It works when the AI doesn't.** The 21 examples are saved in the app, a typed equation is read by plain code, and the dog has backup messages.
 - **No account.** Your progress comes back on the same device, or on another one with a short code.
 
 ## Limits to know
 
-- It adds, subtracts, multiplies and divides. It can't do algebra, square roots or anything that needs more than 4 sums.
+- It adds, subtracts, multiplies, divides and solves equations with one letter. It can't do powers such as x², square roots, two equations at once or anything that needs more than 4 sums.
 - The AI can misread a question. The numbers it read are shown, so you can fix them.
 - Photos work best with one question in the picture.
 - Anyone who has your code can open your progress.
@@ -109,6 +115,7 @@ npm run eval           # scores the AI and writes eval/results.md
 | `lib/agent/tutor-agent.ts` | The AI that picks a hint, a smaller question or a slow replay |
 | `lib/agent/checks.ts` | Rejects a bad plan or message and says why, so the AI can fix it |
 | `lib/solve.ts`, `lib/story.ts` | The maths, for one sum and for several |
+| `lib/equation.ts` | Reads and solves an equation, and says what to do next |
 | `lib/tutor.ts` | Names the mistake and makes the practice question |
 | `lib/topics.ts` | The topics and their examples |
 | `lib/session.ts`, `lib/store.ts` | The steps on the page, and saving them |

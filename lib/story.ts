@@ -1,3 +1,4 @@
+import type { Task } from "./equation";
 import type { Plan } from "./plan";
 import { solve } from "./solve";
 import { renumber, swapNumbers } from "./tutor";
@@ -18,7 +19,7 @@ export type Story = {
   slip: Plan | null;
 };
 
-export const rightAnswer = (plan: Plan) => solve(plan, 1).right;
+export const rightAnswer = (plan: Task) => solve(plan, 1).right;
 
 export const isLastPart = (story: Story | null) => !story || story.at === story.parts.length - 1;
 

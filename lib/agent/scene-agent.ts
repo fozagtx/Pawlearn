@@ -1,5 +1,6 @@
 import { isStepCount, ToolLoopAgent, type LanguageModel } from "ai";
 
+import { askedEquation } from "../equation";
 import { SCENE_INSTRUCTIONS } from "./instructions";
 import { model as serv } from "./model";
 import { sceneTools, type Box, type SceneResult } from "./tools";
@@ -8,6 +9,9 @@ export type Source = { text: string } | { photo: Uint8Array };
 
 /** Loop 1. Returns a checked plan, the reason there is no plan, or null after 4 failed tries. Throws if the AI can't be reached. */
 export async function buildScene(source: Source, options: { model?: LanguageModel; signal?: AbortSignal } = {}): Promise<SceneResult | null> {
+  const equation = "text" in source ? askedEquation(source.text) : null;
+  if (equation) return { plan: equation }; // our own code reads and solves these
+
   const box: Box<SceneResult> = {};
   const agent = new ToolLoopAgent({
     model: options.model ?? serv,

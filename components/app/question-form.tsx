@@ -124,6 +124,7 @@ export function QuestionForm({ ref, text, onText, photo, onPhoto, reading, onRea
             </button>
           ))}
         </div>
+        <p className="mt-3 text-[15px] text-muted">These are the topics we have right now. More are coming soon.</p>
         <ul aria-label="Examples" className="mt-3 grid gap-2">
           {examplesOf(topic).map(({ level, example }) => (
             <li key={example.question}>

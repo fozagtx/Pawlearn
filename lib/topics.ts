@@ -1,9 +1,10 @@
-import { EXAMPLES, STORY_EXAMPLE } from "./examples";
+import type { Task } from "./equation";
+import { EQUATION_EXAMPLE, EXAMPLES, STORY_EXAMPLE } from "./examples";
 import type { Plan } from "./plan";
 import type { Part, Story } from "./story";
 
-/** A plan for one sum, or a story for more. */
-export type Example = Plan | Story;
+/** One sum, one equation, or a story for more than one sum. */
+export type Example = Task | Story;
 export type Level = "Easy" | "Medium" | "Hard";
 
 type Shared = "round" | "picture" | "whenShort" | "spills";
@@ -150,12 +151,17 @@ export const TOPICS = {
       }),
     ),
   ),
+  Algebra: levels(
+    { question: "What is x if x + 5 = 12?", equation: "x + 5 = 12" },
+    EQUATION_EXAMPLE,
+    { question: "What is x if 4x − 7 = x + 8?", equation: "4x − 7 = x + 8" },
+  ),
 } satisfies Record<string, { level: Level; example: Example }[]>;
 
 export type Topic = keyof typeof TOPICS;
 export const TOPIC_NAMES = Object.keys(TOPICS) as Topic[];
 
 /** One example from each topic, shown until a topic is chosen. */
-const MIX = [TOPICS.Dividing[1], TOPICS["More than one sum"][0], TOPICS["Taking away"][1], TOPICS["Fractions and percents"][0], TOPICS.Multiplying[1], TOPICS.Adding[0]];
+const MIX = [TOPICS.Dividing[1], TOPICS["More than one sum"][0], TOPICS["Taking away"][1], TOPICS["Fractions and percents"][0], TOPICS.Algebra[1], TOPICS.Multiplying[1], TOPICS.Adding[0]];
 
 export const examplesOf = (topic: Topic | null) => (topic ? TOPICS[topic] : MIX);

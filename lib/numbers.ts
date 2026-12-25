@@ -1,3 +1,5 @@
+export const tidy = (n: number) => Math.round(n * 100) / 100;
+
 const SMALL = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ");
 const TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split(" ");
 const ALONE: Record<string, number> = { dozen: 12, half: 0.5 };
@@ -95,4 +97,14 @@ export function readAnswer(text: string): number | null {
   if (!/^(\d+\.?\d*|\.\d+)$/.test(clean)) return null;
   const n = Number(clean);
   return n > 0 && Number.isFinite(n) ? n : null;
+}
+
+/** An answer to an equation, which can also be zero, below zero or a fraction such as 10/3. */
+export function readAnyAnswer(text: string): number | null {
+  const [, minus, top, , bottom] = text.trim().match(/^([-−–])?\s*([\d.,]+)(\s*\/\s*([\d.,]+))?$/) ?? [];
+  if (!top) return null;
+  const size = /^0*\.?0*$/.test(top) && /0/.test(top) ? 0 : readAnswer(top);
+  const under = bottom ? readAnswer(bottom) : 1;
+  if (size === null || under === null) return null;
+  return (minus ? -1 : 1) * (size / under) + 0;
 }

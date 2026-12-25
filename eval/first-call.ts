@@ -31,12 +31,12 @@ if (!process.env.SERV_API_KEY) {
 const passed = [
   await check("typed question", async () => {
     const saw = await buildScene({ text: "A rope is 50 metres long. It is cut into pieces of 8 metres. How many full pieces are there?" });
-    return { passed: !!saw && "plan" in saw && saw.plan.sum === "divide" && saw.plan.first === 50 && saw.plan.second === 8, saw };
+    return { passed: !!saw && "plan" in saw && "sum" in saw.plan && saw.plan.sum === "divide" && saw.plan.first === 50 && saw.plan.second === 8, saw };
   }),
   await check("photo", async () => {
     const photo = new Uint8Array(await readFile(new URL("photo.jpg", import.meta.url)));
     const saw = await buildScene({ photo });
-    return { passed: !!saw && "plan" in saw && saw.plan.sum === "multiply" && [saw.plan.first, saw.plan.second].sort().join() === "12,7", saw };
+    return { passed: !!saw && "plan" in saw && "sum" in saw.plan && saw.plan.sum === "multiply" && [saw.plan.first, saw.plan.second].sort().join() === "12,7", saw };
   }),
   await check("two-step tool loop", async () => {
     // The second call needs the first one's result, so it only works if SERV takes the tool call and its signature back.

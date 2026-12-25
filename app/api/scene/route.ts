@@ -1,4 +1,5 @@
 import { buildScene, type Source } from "@/lib/agent/scene-agent";
+import { askedEquation } from "@/lib/equation";
 import { LONGEST_QUESTION, SAY, WHY } from "@/lib/session";
 
 export const maxDuration = 30;
@@ -29,7 +30,9 @@ export async function POST(request: Request) {
     return no(SAY.failed, 400);
   }
 
-  if (!process.env.SERV_API_KEY) return no(SAY.busy, 503);
+  // A plain equation is solved by our own code, so it works without the AI.
+  const needsNoAI = "text" in source && askedEquation(source.text) !== null;
+  if (!process.env.SERV_API_KEY && !needsNoAI) return no(SAY.busy, 503);
   try {
     const result = await buildScene(source, { signal: request.signal });
     if (!result) return no(SAY.failed);
