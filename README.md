@@ -2,6 +2,8 @@
 
 The tutor that preps you on your wrong answers.
 
+**Try it: [pawlearn.vercel.app](https://pawlearn.vercel.app)**
+
 Type a maths word problem and your answer. Pawlearn plays your answer out as a small scene, so a bridge that is too short drops the frog in the water. A dog then says what went wrong, without giving the answer away. Once you get it right, it gives you the same story with new numbers.
 
 It draws any question that one sum can solve: add, subtract, multiply or divide.
