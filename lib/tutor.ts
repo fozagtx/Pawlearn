@@ -64,6 +64,10 @@ function near(n: number) {
 const timesIn = (text: string, n: number) =>
   text.match(new RegExp(`(?<![\\d.,])${String(n).replace(".", "\\.")}(?![\\d]|[.,]\\d)`, "g"))?.length ?? 0;
 
+/** Swaps the numbers that a text has exactly once, so it never changes the wrong one. */
+export const swapNumbers = (text: string, changed: Map<number, number>) =>
+  text.replace(/(?<![\d.,])\d+(?:\.\d+)?(?!\d|[.,]\d)/g, (n) => (timesIn(text, Number(n)) === 1 ? String(changed.get(Number(n)) ?? n) : n));
+
 /** The same plan with two different numbers, in its words as well as its sum. */
 export function renumber(plan: Plan, first: number, second: number): Plan {
   const swap = (text: string) =>

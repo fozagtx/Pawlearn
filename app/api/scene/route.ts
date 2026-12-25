@@ -5,7 +5,7 @@ export const maxDuration = 30;
 
 const LARGEST_PHOTO = 4_000_000;
 
-/** Takes the typed question or the photo as a form. Sends back a checked plan, or the words the dog should say. */
+/** Takes the typed question or the photo as a form. Sends back a checked plan, a story for a question with several sums, or the words the dog should say. */
 export async function POST(request: Request) {
   const no = (notice: string, status = 200) => Response.json({ notice }, { status });
 
@@ -33,7 +33,7 @@ export async function POST(request: Request) {
   try {
     const result = await buildScene(source, { signal: request.signal });
     if (!result) return no(SAY.failed);
-    if ("plan" in result) return Response.json({ plan: result.plan });
+    if (!("reason" in result)) return Response.json(result);
     // A typed question that makes no sense isn't an unreadable photo.
     return no(result.reason === "can't be read" && "text" in source ? WHY["not a maths question"] : WHY[result.reason]);
   } catch (error) {

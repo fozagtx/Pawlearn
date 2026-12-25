@@ -15,6 +15,7 @@ import { Logo } from "@/components/art/logo";
 import { Cheer } from "@/components/fx/cheer";
 import { prefersReducedMotion } from "@/components/fx/particles";
 import { Scene } from "@/components/scene";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -23,9 +24,12 @@ import { readAnswer } from "@/lib/numbers";
 import { shrinkPhoto } from "@/lib/photo";
 import type { Plan } from "@/lib/plan";
 import type { Saved } from "@/lib/progress";
+import type { Story } from "@/lib/story";
 import { backupLesson, dogSays, LONGEST_QUESTION, reduce, SAY, START, type Lesson, type Try } from "@/lib/session";
 import { solve } from "@/lib/solve";
 import { playSound, readySound } from "@/lib/sound";
+import { changeNumbers, isLastPart, rightAnswer } from "@/lib/story";
+import type { Example, Topic } from "@/lib/topics";
 import { practice, renumber } from "@/lib/tutor";
 
 const ABOVE_ZERO = "Type a number above zero.";
@@ -49,6 +53,7 @@ export function Tutor() {
   const [answerProblem, setAnswerProblem] = useState("");
   const [skippedRun, setSkippedRun] = useState(-1);
   const [readingIsSlow, setReadingIsSlow] = useState(false);
+  const [topic, setTopic] = useState<Topic | null>(null);
   const [skippedName, setSkippedName] = useState(false);
 
   const questionBox = useRef<HTMLTextAreaElement>(null);
@@ -62,9 +67,9 @@ export function Tutor() {
 
   const progress = useProgress(s, restore, startOver);
 
-  const { step, plan } = s;
+  const { step, plan, story } = s;
   const watching = step === "watch";
-  const solved = step === "practice" || step === "done";
+  const solved = step === "nextPart" || step === "practice" || step === "done";
   // Asked once, before the first answer. Skipping it, or just typing a question, is fine.
   const askingName = step === "ask" && progress.loaded && !s.name && !skippedName && s.solved === 0;
   const dog = dogSays(s, readingIsSlow, askingName);
@@ -91,7 +96,7 @@ export function Tutor() {
       answerBox.current?.focus({ preventScroll: true });
       answerBox.current?.select();
     }
-    if (step === "practice" || step === "done") nextButton.current?.focus({ preventScroll: true });
+    if (step === "nextPart" || step === "practice" || step === "done") nextButton.current?.focus({ preventScroll: true });
   }, [step, plan, returning]);
 
   useEffect(() => {
@@ -133,10 +138,21 @@ export function Tutor() {
     setAnswerProblem("");
   }
 
-  function load(next: Plan) {
-    fillBoxes(next);
+  function load(next: Example) {
     setSkippedName(true);
-    dispatch({ type: "load", plan: next });
+    if ("parts" in next) {
+      fillBoxes(next.parts[next.at].plan);
+      dispatch({ type: "loadStory", story: next });
+    } else {
+      fillBoxes(next);
+      dispatch({ type: "load", plan: next });
+    }
+  }
+
+  function nextPart() {
+    if (!story) return;
+    fillBoxes(story.parts[story.at + 1].plan);
+    dispatch({ type: "nextPart" });
   }
 
   function restore({ name, paws, solved, open }: Saved) {
@@ -180,11 +196,12 @@ export function Tutor() {
 
       if (form.has("photo") || form.has("text")) {
         const reply = await fetch("/api/scene", { method: "POST", body: form, signal: controller.signal });
-        const result: { plan?: Plan; notice?: string } = await reply.json();
+        const result: { plan?: Plan; story?: Story; notice?: string } = await reply.json();
         if (controller.signal.aborted) return;
-        if (result.plan) {
+        const made = result.story ?? result.plan;
+        if (made) {
           if (file) choosePhoto(null);
-          return load(result.plan);
+          return load(made);
         }
         notice = result.notice ?? SAY.busy;
       }
@@ -206,11 +223,13 @@ export function Tutor() {
     const second = readAnswer(numbers.second);
     if (first === null || second === null) return setNumberProblem(ABOVE_ZERO);
     if (plan.sum === "subtract" && first <= second) return setNumberProblem("The first number must be the bigger one.");
+    const changed = story && changeNumbers(story, first, second);
+    if (story && !changed) return setNumberProblem("The next part can’t work with that number.");
     setNumberProblem("");
     if (first === plan.first && second === plan.second) return;
     teaching.current?.abort();
     setAnswerProblem("");
-    dispatch({ type: "renumber", plan: renumber(plan, first, second) });
+    dispatch({ type: "renumber", plan: changed ? changed.parts[changed.at].plan : renumber(plan, first, second), story: changed });
   }
 
   async function teach(about: Plan, tries: Try[]) {
@@ -236,12 +255,19 @@ export function Tutor() {
       answerBox.current?.focus();
       return;
     }
+    if (story && !isLastPart(story) && answer !== rightAnswer(plan) && answer === rightAnswer(story.parts[story.parts.length - 1].plan)) {
+      setAnswerProblem("You’re ahead! That answers the whole question. First, answer this part.");
+      answerBox.current?.select();
+      return;
+    }
     setAnswerProblem("");
     readySound();
     if (!hasMouse()) answerBox.current?.blur(); // closes the keypad, so the whole scene shows
     teaching.current?.abort();
     const isRight = solve(plan, answer).result === "right";
-    dispatch({ type: "go", answer, next: isRight && s.tries.length > 0 ? practice(plan) : null });
+    // With several parts, practice is the last one that went wrong.
+    const slip = s.tries.length > 0 ? plan : (story?.slip ?? null);
+    dispatch({ type: "go", answer, next: isRight && isLastPart(story) && slip ? practice(slip) : null });
     if (!isRight) void teach(plan, [...s.tries, { answer }]);
   }
 
@@ -294,11 +320,21 @@ export function Tutor() {
               reading={step === "reading"}
               onRead={() => void read(photo?.file ?? null)}
               onCancel={cancelReading}
+              topic={topic}
+              onTopic={setTopic}
               onExample={load}
             />
           ) : (
             <>
               <section aria-label="Your question" className="rounded-[28px] border border-border bg-card p-4 max-md:order-1 lg:p-6">
+                {story && (
+                  <>
+                    <p className="text-[15px] leading-snug wrap-anywhere text-muted">{story.question}</p>
+                    <Badge className="mt-3 mb-2 border-transparent bg-main text-ink">
+                      Part {story.at + 1} of {story.parts.length}
+                    </Badge>
+                  </>
+                )}
                 <h1 className="text-xl leading-tight font-semibold wrap-anywhere sm:text-2xl lg:text-3xl">{plan.question}</h1>
                 <div className="relative mt-3 sm:mt-4">
                   <fieldset
@@ -321,7 +357,7 @@ export function Tutor() {
                           autoComplete="off"
                           maxLength={12}
                           value={numbers[name]}
-                          readOnly={watching || solved}
+                          readOnly={watching || solved || !!story?.parts[story.at][`${name}From`]}
                           onChange={(e) => setNumbers({ ...numbers, [name]: e.target.value })}
                           onBlur={fixNumbers}
                           className="w-20 font-display text-lg sm:w-28 tabular-nums read-only:bg-tile"
@@ -420,6 +456,10 @@ export function Tutor() {
                 answerBox.current?.focus();
               }}
             />
+          ) : step === "nextPart" ? (
+            <Button ref={nextButton} size="lg" className="w-full" onClick={nextPart}>
+              Next part
+            </Button>
           ) : step === "practice" && s.next ? (
             <>
               <p className="mb-4 text-[17px]">{s.next.question}</p>

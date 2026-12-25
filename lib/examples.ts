@@ -1,4 +1,5 @@
 import type { Plan } from "./plan";
+import type { Story } from "./story";
 
 /** Five saved plans, so the examples play without calling SERV. */
 export const EXAMPLES = {
@@ -97,3 +98,56 @@ export const EXAMPLES = {
 export type ExampleName = keyof typeof EXAMPLES;
 
 export const isExample = (name: string | null): name is ExampleName => name !== null && Object.hasOwn(EXAMPLES, name);
+
+/** A saved question with two sums. */
+export const STORY_EXAMPLE: Story = {
+  question: "You buy 3 bags of 4 apples and eat 2. How many apples are left?",
+  at: 0,
+  slip: null,
+  parts: [
+    {
+      firstFrom: 0,
+      secondFrom: 0,
+      plan: {
+        question: "You buy 3 bags with 4 apples in each. How many apples is that?",
+        sum: "multiply",
+        first: 4,
+        second: 3,
+        round: "none",
+        picture: "fill",
+        whenShort: "stop",
+        spills: true,
+        mover: "🛍️",
+        thing: "🍎",
+        answerUnit: "apples",
+        unit: "apples",
+        hint: "Count in 4s, once for each bag.",
+        short: "{gap} apples are missing from the bags.",
+        right: "Every bag is full.",
+        over: "{gap} apples don’t fit in the bags.",
+      },
+    },
+    {
+      firstFrom: 1,
+      secondFrom: 0,
+      plan: {
+        question: "You have 12 apples and eat 2. How many are left?",
+        sum: "subtract",
+        first: 12,
+        second: 2,
+        round: "none",
+        picture: "fill",
+        whenShort: "stop",
+        spills: true,
+        mover: "🍎",
+        thing: "🍎",
+        answerUnit: "apples",
+        unit: "apples",
+        hint: "Start at 12 and count back 2.",
+        short: "{gap} apples are missing.",
+        right: "Every apple is counted.",
+        over: "That is {gap} apples too many.",
+      },
+    },
+  ],
+};

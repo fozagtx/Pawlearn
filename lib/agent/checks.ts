@@ -1,14 +1,19 @@
-import { numbersIn, says } from "../numbers";
+import { numbersFor, numbersIn, says } from "../numbers";
 import type { Plan } from "../plan";
 import { solve, work } from "../solve";
+import { rightAnswer, type Part } from "../story";
 
 export type Smaller = { sum: Plan["sum"]; first: number; second: number };
 
-const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+export const plain = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
 
 const graphemes = new Intl.Segmenter("en", { granularity: "grapheme" });
 
-function isOneEmoji(text: string) {
+export function isOneEmoji(text: string) {
   const isEmoji = /\p{Extended_Pictographic}|\p{Regional_Indicator}{2}|^[\d#*]\uFE0F?\u20E3$/u.test(text);
   return isEmoji && [...graphemes.segment(text)].length === 1;
 }
@@ -23,7 +28,7 @@ export function checkPlan(plan: Plan): string[] {
 
   const inQuestion = numbersIn(plan.question);
   for (const n of [first, second]) {
-    if (!inQuestion.includes(n)) problems.push(`The number ${n} is not in the question.`);
+    if (!numbersFor(plan.question).includes(n)) problems.push(`The number ${n} is not in the question.`);
   }
   if (first === second && inQuestion.filter((n) => n === first).length === 1) {
     problems.push(`The question has only one ${first}, but first and second both use it.`);
@@ -43,11 +48,15 @@ export function checkPlan(plan: Plan): string[] {
     if (/\d/.test(plan[name]) || numbersIn(plan[name]).some((n) => n !== 1)) problems.push(`The ${name} sentence has a number in it.`);
   }
 
+  if (plan.right.includes("{gap}")) problems.push("The right sentence can't have {gap}, because nothing is missing.");
+
   // The gap in a divide question counts eggs, not boxes, so a sentence such as "add {gap} boxes" would be false.
   if (sum === "divide" && plain(plan.unit) !== plain(plan.answerUnit)) {
     const stem = plain(plan.unit).split(" ")[0].replace(/s$/, "");
     for (const name of ["short", "over"] as const) {
-      const after = plain(plan[name].split("{gap}")[1] ?? "").split(" ").slice(0, 3);
+      const after = plain(plan[name].split("{gap}")[1] ?? "")
+        .split(" ")
+        .slice(0, 3);
       if (plan[name].includes("{gap}") && !after.some((word) => word.startsWith(stem))) {
         problems.push(`In the ${name} sentence, {gap} counts ${plan.unit}, not ${plan.answerUnit}. Write "{gap} ${plan.unit}" and say what happens to them.`);
       }
@@ -56,6 +65,75 @@ export function checkPlan(plan: Plan): string[] {
 
   if (problems.length === 0 && says(plan.hint, solve(plan, 1).right)) problems.push("The hint gives away the right answer.");
   return problems;
+}
+
+const stemOf = (word: string) => plain(word).split(" ")[0].replace(/s$/, "");
+/** True if one of the 3 words after this point starts like the unit. */
+export const isFollowedBy = (text: string, unit: string) =>
+  plain(text)
+    .split(" ")
+    .slice(0, 3)
+    .some((word) => word.startsWith(stemOf(unit)));
+
+/** A divide plan that says it counts boxes when the total counts eggs. */
+export function checkUnit(plan: Plan): string[] {
+  if (plan.sum !== "divide" || plain(plan.unit) !== plain(plan.answerUnit)) return [];
+  const after = plan.question.replace(/(?<=\d),(?=\d{3})/g, "").split(new RegExp(`(?<![\\d.])${plan.first}(?![\\d.]\\d|\\d)`))[1];
+  const countsSomethingElse = !!after && /^\s*\p{L}/u.test(after) && !isFollowedBy(after, plan.unit);
+  if (plan.round === "none" && !countsSomethingElse) return [];
+  return [`unit must be what ${plan.first} counts, not ${plan.answerUnit}. Use it after {gap} too, and say what happens to them.`];
+}
+
+/** Numbers in the question that no sum uses. Leaving one out is the likeliest way to end on a wrong answer. */
+export function checkAllUsed(question: string, plans: Plan[]): string[] {
+  const used = new Set(plans.flatMap((plan) => [plan.first, plan.second]));
+  const left = [...new Set(numbersIn(question))].filter((n) => !used.has(n) && n !== 1 && n !== 0.5);
+  return left.map(
+    (n) => `The question says ${n}, but no sum uses it. Read the question again. If answering it needs ${n}, use makeParts with a part for it. If not, send the same thing again.`,
+  );
+}
+
+const NAMES_THE_SUM = /\d\s*([+−×÷*]|-(?=\s*\d)|plus|minus|times|(divided|multiplied) by)\s*\d|\b(adding|add|subtract|subtracting|multiply|multiplying|divide) \d/i;
+
+/** What could be better in a part. The agent gets to fix these, but they don't stop a scene whose maths is right. */
+export function checkPartStyle(question: string, { plan }: Part): string[] {
+  const problems = checkUnit(plan);
+  if (!plan.question.includes("?")) problems.push("question must end by asking something, with a question mark.");
+  if (NAMES_THE_SUM.test(plan.question) && !NAMES_THE_SUM.test(question)) problems.push("The question names the sum. Tell it as a story, so the student chooses the sum.");
+  for (const n of new Set([plan.first, plan.second])) {
+    if (!numbersIn(plan.question).includes(n)) problems.push(`Write the number ${n} in this part's question.`);
+  }
+  return problems;
+}
+
+/** What is wrong with a question split into parts. An empty list means it passes. */
+export function checkStory(question: string, parts: Part[]): string[] {
+  const problems: string[] = [];
+  const given = numbersFor(question);
+  const asksOnce = question.split("?").length <= 2;
+
+  parts.forEach(({ plan, firstFrom, secondFrom }, i) => {
+    const say = (problem: string) => problems.push(`Part ${i + 1}: ${problem}`);
+    const right = rightAnswer(plan);
+    const inPart = numbersIn(plan.question);
+
+    for (const [n, from] of [
+      [plan.first, firstFrom],
+      [plan.second, secondFrom],
+    ]) {
+      if (from < 0 || from > i) say("A number can only come from the question (0) or from an earlier part.");
+      else if (!from && !given.includes(n)) say(`The number ${n} is not in the whole question. If it is the answer to an earlier part, say which part.`);
+    }
+    checkPlan({ ...plan, question: `${question} ${plan.question} ${plan.first} ${plan.second}` }).forEach(say);
+
+    if (right !== plan.first && right !== plan.second && inPart.includes(right)) say("This part's question gives away its own answer.");
+    if (i === parts.length - 1) return;
+    if (plan.round === "none" && Math.abs(work(plan.sum, plan.first, plan.second) - right) > 1e-9)
+      say("This answer isn't exact, so the next part can't use it. Do the sums in another order.");
+    const used = parts.slice(i + 1).some((later) => later.firstFrom === i + 1 || later.secondFrom === i + 1);
+    if (asksOnce && !used) say("No later part uses this answer.");
+  });
+  return [...new Set(problems)];
 }
 
 // "One too many" or "take away 1" gives the answer to a student who is one away.

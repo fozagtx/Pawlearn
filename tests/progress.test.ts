@@ -25,14 +25,14 @@ describe("what is saved", () => {
   test("opening a question isn't worth saving, answering it is", () => {
     expect(isWorthSaving(progressOf(START))).toBe(false);
     expect(isWorthSaving(progressOf(frog))).toBe(false);
-    expect(progressOf(play(frog, 5))).toEqual({ name: null, paws: 0, solved: 0, open: { plan: EXAMPLES.frog, tries: [{ answer: 5 }] } });
+    expect(progressOf(play(frog, 5))).toEqual({ name: null, paws: 0, solved: 0, open: { plan: EXAMPLES.frog, tries: [{ answer: 5 }], story: null } });
     expect(isWorthSaving(progressOf(play(frog, 5)))).toBe(true);
   });
   test("right on the first try is a paw and closes the question", () => {
     expect(progressOf(play(frog, 6))).toEqual({ name: null, paws: 1, solved: 1, open: null });
   });
   test("right after a mistake counts as solved and saves the practice question", () => {
-    expect(progressOf(play(play(frog, 5), 6))).toEqual({ name: null, paws: 0, solved: 1, open: { plan: EXAMPLES.train, tries: [] } });
+    expect(progressOf(play(play(frog, 5), 6))).toEqual({ name: null, paws: 0, solved: 1, open: { plan: EXAMPLES.train, tries: [], story: null } });
   });
   test("a very long run of tries still fits the limit", () => {
     let s = frog;
@@ -67,7 +67,7 @@ describe("names", () => {
 });
 
 describe("bringing progress back", () => {
-  const saved = { name: "Ada", paws: 4, solved: 9, open: { plan: EXAMPLES.bike, tries: [{ answer: 195, message: "Start at 75." }] } };
+  const saved = { name: "Ada", paws: 4, solved: 9, open: { plan: EXAMPLES.bike, tries: [{ answer: 195, message: "Start at 75." }], story: null } };
 
   test("the student carries on with the question they were on", () => {
     const s = reduce(START, { type: "restore", ...saved });

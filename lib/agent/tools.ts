@@ -1,13 +1,20 @@
 import { tool } from "ai";
 import { z } from "zod";
 
+import { numbersFor, numbersIn } from "../numbers";
 import { Plan } from "../plan";
 import { work } from "../solve";
 import type { Lesson } from "../session";
-import { checkMessage, checkPlan, type Asked, type Smaller } from "./checks";
+import { MOST_PARTS, rightAnswer, type Part, type Story } from "../story";
+import { checkAllUsed, checkMessage, checkPartStyle, checkPlan, checkStory, checkUnit, type Asked, type Smaller } from "./checks";
+import { mend } from "./mend";
 
 /** Holds the first thing an agent makes that passes its checks. The loop stops as soon as it is filled. */
-export type Box<T> = { value?: T };
+export type Box<T> = {
+  value?: T;
+  /** The best one whose maths is right but whose words could be better. It is used if the agent runs out of tries. */
+  spare?: { value: T; faults: number };
+};
 
 /** What the agent hears back: either it passed, or the problems to fix. */
 function reply<T>(box: Box<T>, problems: string[], value: T) {
@@ -16,27 +23,95 @@ function reply<T>(box: Box<T>, problems: string[], value: T) {
   return { ok: true as const };
 }
 
-export const REASONS = ["more than one sum", "a number is missing", "not a maths question", "can't be read"] as const;
+/** Keeps the version with the fewest faults. */
+function keepSpare<T>(box: Box<T>, value: T, faults: number) {
+  if (!box.spare || faults < box.spare.faults) box.spare = { value, faults };
+}
+
+// Leaving out a number can change the answer, so it counts for more than any fault in the words.
+const UNUSED = 100;
+
+export const REASONS = ["too many sums", "needs other maths", "a number is missing", "not a maths question", "can't be read"] as const;
 export type Reason = (typeof REASONS)[number];
-export type SceneResult = { plan: Plan } | { reason: Reason };
+export type SceneResult = { plan: Plan } | { story: Story } | { reason: Reason };
+
+const from = z.number().int().describe("0 if the question gives this number. Otherwise the part whose answer it is.");
+const MadePart = Plan.extend({ firstFrom: from, secondFrom: from });
+
+// In these sums the total is the answer, so it is always counted in the same thing.
+const sameUnit = (plan: Plan): Plan => (plan.sum === "add" || plan.sum === "multiply" ? { ...plan, unit: plan.answerUnit } : plan);
+
+const RIGHT = "That is exactly right.";
+
+/** Our code works out each answer and hands it to the parts that use it, so the agent never does the maths. */
+function linkParts(question: string, made: z.infer<typeof MadePart>[]): Part[] {
+  const given = numbersFor(question);
+  const parts: Part[] = [];
+  for (const { firstFrom, secondFrom, ...plan } of made) {
+    const answers = parts.map((p) => rightAnswer(p.plan));
+    // The agent sometimes uses an earlier answer without saying so.
+    const link = (n: number, from: number) => (from === 0 && !given.includes(n) ? answers.lastIndexOf(n) + 1 : from);
+    const links = { firstFrom: link(plan.first, firstFrom), secondFrom: link(plan.second, secondFrom) };
+    const first = answers[links.firstFrom - 1] ?? plan.first;
+    const second = answers[links.secondFrom - 1] ?? plan.second;
+    parts.push({
+      // One sum in the middle of a question has no ending of its own to tell.
+      plan: { ...mend(sameUnit({ ...plan, first, second })), right: RIGHT },
+      ...links,
+    });
+  }
+  return parts;
+}
 
 /** `typed` is the student's own text. It replaces the agent's copy, so the checks run on what the student wrote. */
 export function sceneTools(box: Box<SceneResult>, typed?: string) {
+  let lookedAgain = false;
   return {
     makeScene: tool({
-      description: "Build the scene from a plan. Returns the problems to fix, if there are any.",
+      description: "Build the scene for a question that one sum solves. Returns the problems to fix, if there are any.",
       inputSchema: Plan,
       execute: async (made) => {
-        const plan = { ...made, question: typed ?? made.question };
-        // In these sums the total is the answer, so it is always counted in the same thing.
-        if (plan.sum === "add" || plan.sum === "multiply") plan.unit = plan.answerUnit;
-        return reply(box, checkPlan(plan), { plan });
+        const plan = sameUnit({ ...made, question: typed ?? made.question });
+        const unused = checkAllUsed(plan.question, [plan]);
+        const mended = mend(plan);
+        const problems = checkPlan(plan);
+        if (checkPlan(mended).length === 0) keepSpare(box, { plan: mended }, unused.length * UNUSED + problems.length);
+        return reply(box, [...problems, ...unused, ...checkUnit(plan)], { plan: mended });
+      },
+    }),
+    makeParts: tool({
+      description: `Build one scene for each sum of a question that needs 2 to ${MOST_PARTS} sums. Returns the problems to fix, if there are any.`,
+      inputSchema: z.strictObject({ wholeQuestion: z.string(), parts: z.array(MadePart).min(2).max(MOST_PARTS) }),
+      execute: async ({ wholeQuestion, parts: made }) => {
+        const question = typed ?? wholeQuestion;
+        const parts = linkParts(question, made);
+        const story: Story = { question, parts, at: 0, slip: null };
+        const wrong = checkStory(question, parts);
+        const words = parts.flatMap((part, i) => checkPartStyle(question, part).map((problem) => `Part ${i + 1}: ${problem}`));
+        const plans = parts.map((part) => part.plan);
+        const unused = checkAllUsed(question, plans);
+        if (wrong.length === 0) keepSpare(box, { story }, unused.length * UNUSED + words.length);
+        return reply(box, [...wrong, ...unused, ...words], { story });
       },
     }),
     cannotDraw: tool({
       description: "Say why this question can't be drawn.",
       inputSchema: z.strictObject({ reason: z.enum(REASONS) }),
-      execute: async ({ reason }) => reply(box, [], { reason }),
+      execute: async ({ reason }) => {
+        // The agent sometimes takes a fraction or a time for harder maths. It gets asked to look again, once.
+        const looksDoable = !!typed && numbersIn(typed).length > 0 && numbersFor(typed).length > Math.max(1, numbersIn(typed).length);
+        if (looksDoable && !lookedAgain && (reason === "needs other maths" || reason === "a number is missing")) {
+          lookedAgain = true;
+          return reply(
+            box,
+            [
+              "Look again. Fractions, percents, averages and units of time or length only need the four sums, and you can use numbers everyone knows. If it still can't be drawn, call cannotDraw again.",
+            ],
+            { reason: reason as Reason },
+          );
+        }
+        return reply(box, [], { reason });
+      },
     }),
   };
 }

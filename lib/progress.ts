@@ -1,5 +1,6 @@
 import type { Plan } from "./plan";
-import type { Session, Try } from "./session";
+import { nextStory, type Session, type Try } from "./session";
+import type { Story } from "./story";
 
 export const MOST_TRIES = 50;
 
@@ -12,7 +13,7 @@ export type Progress = {
   /** Every question they got right in the end. */
   solved: number;
   /** The question they are on, so they can carry on with it. */
-  open: { plan: Plan; tries: Try[] } | null;
+  open: { plan: Plan; tries: Try[]; story: Story | null } | null;
 };
 
 export type Saved = Progress & { code: string };
@@ -22,13 +23,15 @@ export type ProgressReply = { saving: boolean; saved: Saved | null };
 
 export function progressOf(s: Session): Progress {
   const { name, paws, solved } = s;
-  if (s.step === "practice" && s.next) return { name, paws, solved, open: { plan: s.next, tries: [] } };
+  if (s.step === "practice" && s.next) return { name, paws, solved, open: { plan: s.next, tries: [], story: null } };
+  const story = nextStory(s);
+  if (s.step === "nextPart" && story) return { name, paws, solved, open: { plan: story.parts[story.at].plan, tries: [], story } };
   const stillOpen = s.step === "answer" || s.step === "watch" || s.step === "wrong";
-  return { name, paws, solved, open: stillOpen && s.plan ? { plan: s.plan, tries: s.tries.slice(-MOST_TRIES) } : null };
+  return { name, paws, solved, open: stillOpen && s.plan ? { plan: s.plan, tries: s.tries.slice(-MOST_TRIES), story: s.story } : null };
 }
 
 /** Opening a question isn't progress. Giving a name or answering is. */
-export const isWorthSaving = (p: Progress) => !!p.name || p.solved > 0 || !!p.open?.tries.length;
+export const isWorthSaving = (p: Progress) => !!p.name || p.solved > 0 || !!p.open?.tries.length || !!p.open?.story?.at;
 
 // No 0, 1, I, L or O, which look alike when a child copies the code.
 const LETTERS = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";

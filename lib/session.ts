@@ -1,6 +1,7 @@
 import type { Reason } from "./agent/tools";
 import type { Plan } from "./plan";
 import { solve } from "./solve";
+import { isLastPart, type Story } from "./story";
 import { explain, nameMistake } from "./tutor";
 
 /** What the tutor gives the student after a wrong answer. */
@@ -13,12 +14,15 @@ export type Lesson = {
 /** One wrong answer, and what the dog said about it. */
 export type Try = { answer: number; message?: string };
 
-export type Step = "ask" | "reading" | "answer" | "watch" | "wrong" | "practice" | "done";
+export type Step = "ask" | "reading" | "answer" | "watch" | "wrong" | "nextPart" | "practice" | "done";
 
 /** Lives in the page. lib/progress.ts says which parts are saved. */
 export type Session = {
   step: Step;
+  /** The sum the student is on. */
   plan: Plan | null;
+  /** The whole question, when it needs more than one sum. */
+  story: Story | null;
   answer: number | null;
   tries: Try[];
   lesson: Lesson | null;
@@ -40,6 +44,7 @@ export type Session = {
 export const START: Session = {
   step: "ask",
   plan: null,
+  story: null,
   answer: null,
   tries: [],
   lesson: null,
@@ -56,19 +61,26 @@ export type Action =
   | { type: "read" }
   | { type: "stop"; notice?: string }
   | { type: "load"; plan: Plan }
-  | { type: "renumber"; plan: Plan }
+  | { type: "loadStory"; story: Story }
+  | { type: "renumber"; plan: Plan; story: Story | null }
   | { type: "go"; answer: number; next: Plan | null }
   | { type: "lesson"; lesson: Lesson }
   | { type: "sceneEnded" }
+  | { type: "nextPart" }
   | { type: "watchAgain" }
   | { type: "newQuestion" }
   | { type: "name"; name: string }
   /** Adds saved progress, and opens the saved question if the student hasn't started another. */
-  | { type: "restore"; name: string | null; paws: number; solved: number; open: { plan: Plan; tries: Try[] } | null }
+  | { type: "restore"; name: string | null; paws: number; solved: number; open: { plan: Plan; tries: Try[]; story: Story | null } | null }
   | { type: "startOver" };
 
 const clear = (s: Session): Session => ({ ...START, name: s.name, paws: s.paws, solved: s.solved, run: s.run + 1 });
-const begin = (s: Session, plan: Plan): Session => ({ ...clear(s), step: "answer", plan });
+const begin = (s: Session, plan: Plan, story: Story | null = null): Session => ({ ...clear(s), step: "answer", plan, story });
+const beginPart = (s: Session, story: Story) => begin(s, story.parts[story.at].plan, story);
+
+/** The story moved on to its next part, or null if there isn't one. */
+export const nextStory = ({ story, plan, tries }: Session): Story | null =>
+  story && !isLastPart(story) ? { ...story, at: story.at + 1, slip: tries.length > 0 ? plan : story.slip } : null;
 
 /** Shows the lesson. A replay lesson also starts the scene again at half speed. */
 const show = (s: Session): Session => (s.lesson?.tool === "replay" ? { ...s, run: s.run + 1, slow: true } : s);
@@ -80,8 +92,15 @@ export function reduce(s: Session, action: Action): Session {
     case "stop":
       return { ...s, step: "ask", notice: action.notice ?? null };
     case "load":
-    case "renumber":
       return begin(s, action.plan);
+    case "loadStory":
+      return beginPart(s, action.story);
+    case "renumber":
+      return begin(s, action.plan, action.story);
+    case "nextPart": {
+      const story = nextStory(s);
+      return s.step === "nextPart" && story ? beginPart(s, story) : s;
+    }
     case "go": {
       if (!s.plan) return s;
       const wrong = solve(s.plan, action.answer).result !== "right";
@@ -105,8 +124,9 @@ export function reduce(s: Session, action: Action): Session {
     case "sceneEnded": {
       if (s.step !== "watch" || !s.plan || s.answer === null) return s;
       if (solve(s.plan, s.answer).result !== "right") return show({ ...s, step: "wrong" });
+      if (!isLastPart(s.story)) return { ...s, step: "nextPart" };
       const solved = s.solved + 1;
-      return s.tries.length > 0 ? { ...s, step: "practice", solved } : { ...s, step: "done", solved, paws: s.paws + 1 };
+      return s.tries.length > 0 || s.story?.slip ? { ...s, step: "practice", solved } : { ...s, step: "done", solved, paws: s.paws + 1 };
     }
     case "watchAgain":
       return { ...s, run: s.run + 1, slow: false };
@@ -116,7 +136,7 @@ export function reduce(s: Session, action: Action): Session {
       return { ...s, name: action.name };
     case "restore": {
       const counted = { ...s, name: s.name ?? action.name, paws: s.paws + action.paws, solved: s.solved + action.solved };
-      return s.step === "ask" && action.open ? { ...begin(counted, action.open.plan), tries: action.open.tries } : counted;
+      return s.step === "ask" && action.open ? { ...begin(counted, action.open.plan, action.open.story), tries: action.open.tries } : counted;
     }
     case "startOver":
       return { ...START, run: s.run + 1 };
@@ -155,7 +175,8 @@ export const SAY = {
 };
 
 export const WHY: Record<Reason, string> = {
-  "more than one sum": "I can draw questions with one sum: add, subtract, multiply or divide.",
+  "too many sums": "That one is too long for me. Try one part of it.",
+  "needs other maths": "I can add, subtract, multiply and divide. Try a question that uses those.",
   "a number is missing": "I can only find one number. Is part of the question missing?",
   "not a maths question": "I only know maths. Try a maths question.",
   "can't be read": SAY.badPhoto,
@@ -173,11 +194,15 @@ export function dogSays(s: Session, readingIsSlow = false, asking = false): { mo
       return { mood: "wait", text: readingIsSlow ? "Still reading. Nearly there." : "Reading your question.", dots: true };
     case "answer":
       // Only a saved question starts with tries.
-      return { mood: "wait", text: s.tries.length > 0 ? `Welcome back${comma}! Have another go.` : "What do you think? A guess is fine." };
+      if (s.tries.length > 0) return { mood: "wait", text: `Welcome back${comma}! Have another go.` };
+      if (s.story?.at === 0) return { mood: "wait", text: `This one has ${s.story.parts.length} parts. Let’s do the first one.` };
+      return { mood: "wait", text: s.story ? "Now use your last answer. What do you think?" : "What do you think? A guess is fine." };
     case "watch":
       return { mood: "wait", text: "Let’s see what happens." };
     case "wrong":
       return s.lesson ? { mood: "think", text: s.lesson.message } : { mood: "think", text: "Let me think.", dots: true };
+    case "nextPart":
+      return { mood: "happy", text: `That’s it${comma}! On to part ${(s.story?.at ?? 0) + 2}.` };
     case "practice":
       return { mood: "happy", text: s.next ? `That’s it${comma}! Now try these numbers.` : `That’s it${comma}! You worked it out.` };
     case "done":

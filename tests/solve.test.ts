@@ -58,3 +58,17 @@ test.each([
   ["7", 7], [" 7.5 ", 7.5], ["7,5", 7.5], ["1,200", 1200], [".5", 0.5],
   ["", null], ["0", null], ["-3", null], ["7 boxes", null], ["1e5", null], ["abc", null], [".", null],
 ])("the typed answer %j", (text, answer) => expect(readAnswer(text)).toBe(answer));
+
+describe("a gap of 1", () => {
+  const eggs = { ...EXAMPLES.balloons, first: 2, second: 2 };
+  test.each([
+    ["{gap} apples are missing.", "1 apple is missing."],
+    ["{gap} boxes have no lid.", "1 box has no lid."],
+    ["{gap} children have no boat.", "1 child has no boat."],
+    ["{gap} seats don’t fit in the cinema.", "1 seat doesn’t fit in the cinema."],
+    ["There are seats for {gap} more cherries.", "There are seats for 1 more cherry."],
+    ["The bus stops {gap} km before the farm.", "The bus stops 1 km before the farm."],
+    ["You are still {gap} short of the bike.", "You are still 1 short of the bike."],
+  ])("%s", (short, said) => expect(solve({ ...eggs, short }, 3).sentence).toBe(said));
+  test("other gaps keep the plural", () => expect(solve({ ...eggs, short: "{gap} apples are missing." }, 2).sentence).toBe("2 apples are missing."));
+});

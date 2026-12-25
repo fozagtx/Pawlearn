@@ -10,10 +10,12 @@ import { says } from "../lib/numbers";
 import type { Plan } from "../lib/plan";
 import type { Try } from "../lib/session";
 import { solve } from "../lib/solve";
+import { rightAnswer } from "../lib/story";
 import questions from "./questions.json";
 import { matchWords } from "./word-matcher";
 
-type Question = { question: string; sum: string | null; first?: number; second?: number; round?: string };
+/** `sum` is null when the question should be refused, and "parts" when it needs more than one sum. */
+type Question = { question: string; sum: string | null; first?: number; second?: number; round?: string; answer?: number };
 type Read = Pick<Plan, "sum" | "first" | "second"> & { round?: string };
 
 /** Right means the same sum and both numbers. The order only matters when it changes the answer. */
@@ -25,7 +27,7 @@ function readRight(q: Question, got: Read | null) {
 }
 
 /** Runs a few at a time, so SERV isn't flooded. */
-async function each<A, B>(list: A[], run: (item: A) => Promise<B>, atOnce = 5) {
+async function each<A, B>(list: A[], run: (item: A) => Promise<B>, atOnce = 16) {
   const out: B[] = [];
   let next = 0;
   await Promise.all(
@@ -58,8 +60,13 @@ if (process.argv[2] !== "words") {
 
   const read = await each(all, async (q) => {
     const result = await buildScene({ text: q.question }).catch((error: Error) => ({ failed: error.message }));
-    // Failing 3 times or losing the connection isn't a correct refusal, so it never scores.
-    if (!result || "failed" in result) return { q, plan: null, saw: result?.failed ?? "failed 3 times", good: false };
+    // Running out of tries or losing the connection isn't a correct refusal, so it never scores.
+    if (!result || "failed" in result) return { q, plan: null, saw: result?.failed ?? "ran out of tries", good: false };
+    if ("story" in result) {
+      const plans = result.story.parts.map((p) => p.plan);
+      const saw = plans.map((p) => `${p.first} ${p.sum} ${p.second}`).join(", then ");
+      return { q, plan: null, plans, saw, good: q.sum === "parts" && rightAnswer(plans[plans.length - 1]) === q.answer };
+    }
     const plan = "plan" in result ? result.plan : null;
     return { q, plan, saw: plan ? `${plan.first} ${plan.sum} ${plan.second}, round ${plan.round}` : (result as { reason: string }).reason, good: readRight(q, plan) };
   });
@@ -67,16 +74,16 @@ if (process.argv[2] !== "words") {
   const rounding = read.filter((r) => r.q.round && r.plan);
   console.log(`Scene agent: ${good} of ${all.length}`);
 
-  const drawn = read.filter((r) => r.q.sum && r.plan);
-  const taught = await each(drawn, async ({ plan }) => {
+  const drawn = read.filter((r) => r.q.sum).flatMap((r) => r.plans ?? (r.plan ? [r.plan] : []));
+  const taught = await each(drawn, async (plan) => {
     const tries: Try[] = [];
     const rows = [];
-    for (const answer of wrongAnswers(plan!)) {
-      const lesson = await teach(plan!, [...tries, { answer }]);
+    for (const answer of wrongAnswers(plan)) {
+      const lesson = await teach(plan, [...tries, { answer }]);
       tries.push({ answer, message: lesson.message });
-      rows.push({ answer, lesson, leaks: says(lesson.message, solve(plan!, 1).right) });
+      rows.push({ answer, lesson, leaks: says(lesson.message, solve(plan, 1).right) });
     }
-    return { plan: plan!, rows };
+    return { plan: plan, rows };
   });
   const messages = taught.flatMap((t) => t.rows);
   const leaks = messages.filter((m) => m.leaks).length;
@@ -89,6 +96,7 @@ if (process.argv[2] !== "words") {
     "| Test | Score |",
     "|---|---|",
     `| Reading: scene agent | ${good} of ${all.length} |`,
+    `| Reading: only the questions with 2 to 4 sums | ${read.filter((r) => r.q.sum === "parts" && r.good).length} of ${all.filter((q) => q.sum === "parts").length} |`,
     `| Reading: word matcher | ${byWords} of ${all.length} |`,
     `| Rounding chosen correctly, where the question fixes it | ${rounding.filter((r) => r.plan!.round === r.q.round).length} of ${rounding.length} |`,
     `| Teaching: messages that give away the right answer | ${leaks} of ${messages.length} |`,
@@ -98,7 +106,10 @@ if (process.argv[2] !== "words") {
     "",
     "| Question | Expected | Agent | Right |",
     "|---|---|---|---|",
-    ...read.map((r) => `| ${cell(r.q.question)} | ${r.q.sum ? `${r.q.first} ${r.q.sum} ${r.q.second}` : "refuse"} | ${cell(r.saw)} | ${r.good ? "yes" : "**no**"} |`),
+    ...read.map(
+      (r) =>
+        `| ${cell(r.q.question)} | ${r.q.sum === "parts" ? `parts, ending in ${r.q.answer}` : r.q.sum ? `${r.q.first} ${r.q.sum} ${r.q.second}` : "refuse"} | ${cell(r.saw)} | ${r.good ? "yes" : "**no**"} |`,
+    ),
     "",
     "## Teaching, for a person to mark",
     "",
@@ -110,7 +121,7 @@ if (process.argv[2] !== "words") {
     "",
     "| Question | Picture | Emoji | Too small | Right | Too big | Hint | Suits? |",
     "|---|---|---|---|---|---|---|---|",
-    ...drawn.map(({ plan: p }) => `| ${[p!.question, p!.picture, `${p!.mover} ${p!.thing}`, p!.short, p!.right, p!.over, p!.hint].map(cell).join(" | ")} | |`),
+    ...drawn.map((p) => `| ${[p.question, p.picture, `${p.mover} ${p.thing}`, p.short, p.right, p.over, p.hint].map(cell).join(" | ")} | |`),
     "",
   );
   await writeFile(new URL("results.md", import.meta.url), lines.join("\n"));
