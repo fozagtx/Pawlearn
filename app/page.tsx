@@ -38,7 +38,7 @@ export default function Page() {
     <MotionRoot>
       <Nav />
       <main>
-        <HeroFrame title={["Get it wrong.", "Then get it."]} lede="The tutor that preps you on your wrong answers.">
+        <HeroFrame title={["Get it wrong.", "Then get it right forever."]} lede="The tutor that preps you on your wrong answers.">
           <HeroArt className="w-full" />
         </HeroFrame>
         <Section id="how" title="How it works">
