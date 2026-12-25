@@ -6,8 +6,10 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useReducer, useRef, useState } from "react";
 
 import { DogCard, SmallerStep } from "@/components/app/dog-card";
-import { PawRow } from "@/components/app/paw-row";
+import { ProgressPanel } from "@/components/app/progress-panel";
 import { QuestionForm } from "@/components/app/question-form";
+import { SoundButton } from "@/components/app/sound-button";
+import { useProgress } from "@/components/app/use-progress";
 import { Logo } from "@/components/art/logo";
 import { Cheer } from "@/components/fx/cheer";
 import { prefersReducedMotion } from "@/components/fx/particles";
@@ -19,8 +21,10 @@ import { EXAMPLES, isExample } from "@/lib/examples";
 import { readAnswer } from "@/lib/numbers";
 import { shrinkPhoto } from "@/lib/photo";
 import type { Plan } from "@/lib/plan";
+import type { Saved } from "@/lib/progress";
 import { backupLesson, dogSays, LONGEST_QUESTION, reduce, SAY, START, type Lesson, type Try } from "@/lib/session";
 import { solve } from "@/lib/solve";
+import { playSound, readySound } from "@/lib/sound";
 import { practice, renumber } from "@/lib/tutor";
 
 const ABOVE_ZERO = "Type a number above zero.";
@@ -54,10 +58,15 @@ export function Tutor() {
   const teaching = useRef<AbortController | null>(null);
   const arrived = useRef(false);
 
+  const progress = useProgress(s, restore, startOver);
+
   const { step, plan } = s;
   const watching = step === "watch";
   const solved = step === "practice" || step === "done";
   const dog = dogSays(s, readingIsSlow);
+
+  // Only a saved question has tries before the first answer.
+  const returning = step === "answer" && s.tries.length > 0;
 
   // Puts the student where the next thing happens. On a phone the keypad only opens when there is a number to type.
   useEffect(() => {
@@ -68,6 +77,8 @@ export function Tutor() {
       questionBox.current?.select();
     }
     if (step === "answer") {
+      // Coming back to a saved question shouldn't open the keypad before the student has read it.
+      if (returning && !hasMouse()) return;
       if (!hasMouse()) show(sceneCard.current, "start");
       answerBox.current?.focus({ preventScroll: true });
     }
@@ -77,7 +88,7 @@ export function Tutor() {
       answerBox.current?.select();
     }
     if (step === "practice" || step === "done") nextButton.current?.focus({ preventScroll: true });
-  }, [step, plan]);
+  }, [step, plan, returning]);
 
   useEffect(() => {
     if (step === "reading" || step === "wrong" || solved || s.notice) show(dogCard.current, "nearest");
@@ -110,13 +121,29 @@ export function Tutor() {
     [],
   );
 
-  function load(next: Plan) {
+  function fillBoxes(next: Plan) {
     teaching.current?.abort();
     setNumbers({ first: String(next.first), second: String(next.second) });
     setNumberProblem("");
     setTyped("");
     setAnswerProblem("");
+  }
+
+  function load(next: Plan) {
+    fillBoxes(next);
     dispatch({ type: "load", plan: next });
+  }
+
+  function restore({ paws, solved, open }: Saved) {
+    const untouched = step === "ask" && !question && !photo;
+    if (untouched && open) fillBoxes(open.plan);
+    dispatch({ type: "restore", paws, solved, open: untouched ? open : null });
+  }
+
+  function startOver() {
+    reading.current?.abort();
+    teaching.current?.abort();
+    dispatch({ type: "startOver" });
   }
 
   function choosePhoto(file: File | null) {
@@ -203,11 +230,17 @@ export function Tutor() {
       return;
     }
     setAnswerProblem("");
+    readySound();
     if (!hasMouse()) answerBox.current?.blur(); // closes the keypad, so the whole scene shows
     teaching.current?.abort();
     const isRight = solve(plan, answer).result === "right";
     dispatch({ type: "go", answer, next: isRight && s.tries.length > 0 ? practice(plan) : null });
     if (!isRight) void teach(plan, [...s.tries, { answer }]);
+  }
+
+  function sceneEnded() {
+    if (step === "watch" && plan && s.answer !== null) playSound(solve(plan, s.answer).result === "right" ? "right" : "wrong");
+    dispatch({ type: "sceneEnded" });
   }
 
   function newQuestion() {
@@ -219,15 +252,19 @@ export function Tutor() {
 
   return (
     <>
-      <header className="mx-auto flex min-h-19 w-full max-w-[1200px] items-center justify-between gap-4 px-4 py-4 sm:px-6">
+      <header className="mx-auto flex w-full max-w-[1200px] items-center justify-between gap-3 px-4 py-3 sm:px-6 sm:py-4 short:py-2">
         <Link href="/" aria-label="Pawlearn home" className="flex min-h-11 items-center">
           <Logo className="h-7 w-auto sm:h-9" />
         </Link>
-        <PawRow count={s.paws} />
+        <div className="flex items-center gap-2">
+          <SoundButton />
+          <ProgressPanel paws={s.paws} solved={s.solved} saving={progress.saving} code={progress.code} onBringBack={progress.bringBack} onStartFresh={progress.startFresh} />
+        </div>
       </header>
 
-      <main className="mx-auto grid w-full max-w-[1200px] gap-4 px-4 pb-10 sm:px-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="flex min-w-0 flex-col gap-4">
+      <main className="mx-auto grid w-full max-w-[1200px] gap-3 px-3 pb-10 sm:gap-4 sm:px-6 md:grid-cols-[minmax(0,1fr)_260px] lg:grid-cols-[minmax(0,1fr)_360px]">
+        {/* On a phone the dog sits between the question box and the examples, so its words are never below the screen. */}
+        <div className="min-w-0 max-md:contents md:flex md:flex-col md:gap-4">
           {!plan ? (
             <QuestionForm
               ref={questionBox}
@@ -245,55 +282,60 @@ export function Tutor() {
             />
           ) : (
             <>
-              <section aria-label="Your question" className="rounded-[28px] border border-border bg-card p-4 sm:p-6">
-                <div className="flex flex-col items-start gap-4 sm:flex-row sm:justify-between">
-                  <h1 className="text-2xl leading-tight font-semibold wrap-anywhere sm:text-3xl">{plan.question}</h1>
+              <section aria-label="Your question" className="rounded-[28px] border border-border bg-card p-4 max-md:order-1 lg:p-6">
+                <h1 className="text-xl leading-tight font-semibold wrap-anywhere sm:text-2xl lg:text-3xl">{plan.question}</h1>
+                <div className="relative mt-3 sm:mt-4">
+                  <fieldset
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        fixNumbers();
+                        answerBox.current?.focus();
+                      }
+                    }}
+                  >
+                    <legend className="text-sm text-muted">The numbers I read. Fix one if it’s wrong.</legend>
+                    <div className="mt-2 flex gap-2">
+                      {(["first", "second"] as const).map((name) => (
+                        <Input
+                          key={name}
+                          aria-label={name === "first" ? "First number" : "Second number"}
+                          aria-invalid={!!numberProblem}
+                          aria-describedby={`${id}-numbers`}
+                          inputMode="decimal"
+                          autoComplete="off"
+                          maxLength={12}
+                          value={numbers[name]}
+                          readOnly={watching || solved}
+                          onChange={(e) => setNumbers({ ...numbers, [name]: e.target.value })}
+                          onBlur={fixNumbers}
+                          className="w-20 font-display text-lg sm:w-28 tabular-nums read-only:bg-tile"
+                        />
+                      ))}
+                    </div>
+                  </fieldset>
                   {step !== "done" && (
-                    <Button variant="neutral" onClick={newQuestion} className="max-sm:order-last">
+                    <Button variant="neutral" onClick={newQuestion} className="right-0 bottom-0 max-[359px]:mt-2 min-[360px]:absolute">
                       New question
                     </Button>
                   )}
                 </div>
-                <fieldset
-                  className="mt-5"
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      fixNumbers();
-                      answerBox.current?.focus();
-                    }
-                  }}
-                >
-                  <legend className="text-sm text-muted">The numbers I read. Fix one if it’s wrong.</legend>
-                  <div className="mt-2 flex gap-2">
-                    {(["first", "second"] as const).map((name) => (
-                      <Input
-                        key={name}
-                        aria-label={name === "first" ? "First number" : "Second number"}
-                        aria-invalid={!!numberProblem}
-                        aria-describedby={`${id}-numbers`}
-                        inputMode="decimal"
-                        autoComplete="off"
-                        maxLength={12}
-                        value={numbers[name]}
-                        readOnly={watching || solved}
-                        onChange={(e) => setNumbers({ ...numbers, [name]: e.target.value })}
-                        onBlur={fixNumbers}
-                        className="w-28 font-display text-lg tabular-nums read-only:bg-tile"
-                      />
-                    ))}
-                  </div>
-                  <p id={`${id}-numbers`} role="status" className="mt-2 text-[15px] text-red empty:hidden">
-                    {numberProblem}
-                  </p>
-                </fieldset>
+                <p id={`${id}-numbers`} role="status" className="mt-2 text-[15px] text-red empty:hidden">
+                  {numberProblem}
+                </p>
               </section>
 
-              <section aria-label="Your answer" ref={sceneCard} className="scroll-m-2 rounded-[28px] border border-border bg-card p-4 sm:p-6">
-                <div className="relative">
-                  <Scene key={s.run} plan={plan} answer={s.answer} slow={s.slow} skip={skippedRun === s.run} onEnd={() => dispatch({ type: "sceneEnded" })} className="mx-auto block w-full max-w-lg rounded-base" />
-                  {watching && (
-                    <button type="button" tabIndex={-1} aria-label="Skip to the end" onClick={() => setSkippedRun(s.run)} className="absolute inset-0 cursor-pointer" />
-                  )}
+              <section aria-label="Your answer" ref={sceneCard} className="scroll-m-2 rounded-[28px] border border-border bg-card p-4 max-md:order-1 lg:p-6">
+                <div className={`relative ${step === "wrong" ? "oops" : ""}`}>
+                  <Scene
+                    key={s.run}
+                    plan={plan}
+                    answer={s.answer}
+                    slow={s.slow}
+                    skip={skippedRun === s.run}
+                    onEnd={sceneEnded}
+                    className="mx-auto block w-full max-w-lg rounded-base short:max-w-64"
+                  />
+                  {watching && <button type="button" tabIndex={-1} aria-label="Skip to the end" onClick={() => setSkippedRun(s.run)} className="absolute inset-0 cursor-pointer" />}
                   {solved && <Cheer />}
                 </div>
                 <p role="status" className={`mt-3 text-center font-display text-lg font-semibold empty:hidden sm:text-xl ${shown?.result === "right" ? "text-green" : "text-red"}`}>
@@ -351,7 +393,7 @@ export function Tutor() {
           )}
         </div>
 
-        <DogCard ref={dogCard} mood={dog.mood} text={dog.text} dots={dog.dots}>
+        <DogCard ref={dogCard} className="max-md:order-2" mood={dog.mood} text={dog.text} dots={dog.dots}>
           {step === "wrong" && s.lesson?.smaller ? (
             <SmallerStep
               key={s.lesson.message}

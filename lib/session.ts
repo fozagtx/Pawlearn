@@ -15,7 +15,7 @@ export type Try = { answer: number; message?: string };
 
 export type Step = "ask" | "reading" | "answer" | "watch" | "wrong" | "practice" | "done";
 
-/** Lives in the page until it is closed. Nothing here is saved anywhere else. */
+/** Lives in the page. lib/progress.ts says which parts are saved. */
 export type Session = {
   step: Step;
   plan: Plan | null;
@@ -26,6 +26,8 @@ export type Session = {
   next: Plan | null;
   /** Questions right on the first try. */
   paws: number;
+  /** Every question right in the end. */
+  solved: number;
   /** Why the last question could not be read. */
   notice: string | null;
   /** Goes up each time the scene plays, so React starts it again. */
@@ -41,6 +43,7 @@ export const START: Session = {
   lesson: null,
   next: null,
   paws: 0,
+  solved: 0,
   notice: null,
   run: 0,
   slow: false,
@@ -55,9 +58,13 @@ export type Action =
   | { type: "lesson"; lesson: Lesson }
   | { type: "sceneEnded" }
   | { type: "watchAgain" }
-  | { type: "newQuestion" };
+  | { type: "newQuestion" }
+  /** Adds saved progress, and opens the saved question if the student hasn't started another. */
+  | { type: "restore"; paws: number; solved: number; open: { plan: Plan; tries: Try[] } | null }
+  | { type: "startOver" };
 
-const begin = (s: Session, plan: Plan): Session => ({ ...START, paws: s.paws, run: s.run + 1, step: "answer", plan });
+const clear = (s: Session): Session => ({ ...START, paws: s.paws, solved: s.solved, run: s.run + 1 });
+const begin = (s: Session, plan: Plan): Session => ({ ...clear(s), step: "answer", plan });
 
 /** Shows the lesson. A replay lesson also starts the scene again at half speed. */
 const show = (s: Session): Session => (s.lesson?.tool === "replay" ? { ...s, run: s.run + 1, slow: true } : s);
@@ -94,12 +101,19 @@ export function reduce(s: Session, action: Action): Session {
     case "sceneEnded": {
       if (s.step !== "watch" || !s.plan || s.answer === null) return s;
       if (solve(s.plan, s.answer).result !== "right") return show({ ...s, step: "wrong" });
-      return s.tries.length > 0 ? { ...s, step: "practice" } : { ...s, step: "done", paws: s.paws + 1 };
+      const solved = s.solved + 1;
+      return s.tries.length > 0 ? { ...s, step: "practice", solved } : { ...s, step: "done", solved, paws: s.paws + 1 };
     }
     case "watchAgain":
       return { ...s, run: s.run + 1, slow: false };
     case "newQuestion":
-      return { ...START, paws: s.paws, run: s.run + 1 };
+      return clear(s);
+    case "restore": {
+      const counted = { ...s, paws: s.paws + action.paws, solved: s.solved + action.solved };
+      return s.step === "ask" && action.open ? { ...begin(counted, action.open.plan), tries: action.open.tries } : counted;
+    }
+    case "startOver":
+      return { ...START, run: s.run + 1 };
   }
 }
 
@@ -138,7 +152,8 @@ export function dogSays(s: Session, readingIsSlow = false): { mood: "wait" | "th
     case "reading":
       return { mood: "wait", text: readingIsSlow ? "Still reading. Nearly there." : "Reading your question.", dots: true };
     case "answer":
-      return { mood: "wait", text: "What do you think? A guess is fine." };
+      // Only a saved question starts with tries.
+      return { mood: "wait", text: s.tries.length > 0 ? "Welcome back! Have another go." : "What do you think? A guess is fine." };
     case "watch":
       return { mood: "wait", text: "Let’s see what happens." };
     case "wrong":

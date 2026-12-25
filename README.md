@@ -28,6 +28,14 @@ Without a key, the five examples still play and the dog uses its backup messages
 
 To go live, import the repo in Vercel and add `SERV_API_KEY` under Environment Variables.
 
+### Saving progress
+
+Progress is kept in [Neon](https://neon.tech), a Postgres database. In your Vercel project, open Storage, create a Neon database and connect it. That adds `DATABASE_URL`, and the app makes its own table the first time someone answers a question. To use it on your computer, put the same `DATABASE_URL` in `.env.local`.
+
+There are no accounts. Each device gets a random code, and typing that code on another phone or computer carries on from there. We store the paw prints, how many questions were solved and the question the student is on. Never a name, an email or a photo.
+
+Without a database the app works the same, but progress lasts only until the page is closed.
+
 ## How it works
 
 Two AI agents do the reading and the teaching. Plain code does all the maths and checks everything the agents make.

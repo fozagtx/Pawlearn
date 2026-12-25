@@ -10,7 +10,7 @@ export function Nav() {
         <Logo className="h-6 w-auto sm:h-9" />
       </Link>
       <div className="flex items-center gap-3 sm:gap-8">
-        <nav aria-label="Sections">
+        <nav aria-label="Sections" className="max-[359px]:hidden">
           <Link href="#how" className="flex min-h-11 items-center text-sm whitespace-nowrap text-muted hover:text-ink sm:text-[15px]">
             How it works
           </Link>

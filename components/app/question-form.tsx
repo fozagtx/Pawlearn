@@ -28,13 +28,13 @@ export function QuestionForm({ ref, text, onText, photo, onPhoto, reading, onRea
   return (
     <>
       <form
-        className="rounded-[28px] border border-border bg-card p-4 sm:p-7"
+        className="rounded-[28px] border border-border bg-card p-4 max-md:order-1 lg:p-7"
         onSubmit={(e) => {
           e.preventDefault();
           if (!reading) onRead();
         }}
       >
-        <h1 className="text-3xl leading-none font-semibold sm:text-4xl">
+        <h1 className="text-[28px] leading-none font-semibold sm:text-4xl">
           <label htmlFor={id}>Type your maths question</label>
         </h1>
         <textarea
@@ -52,7 +52,7 @@ export function QuestionForm({ ref, text, onText, photo, onPhoto, reading, onRea
           }}
           aria-describedby={`${id}-photo`}
           placeholder="45 eggs go into boxes of 6. How many boxes do you need?"
-          className="mt-5 block w-full resize-none rounded-base border border-outline bg-secondary-background px-4 py-3 text-lg text-foreground placeholder:text-foreground/50 focus-visible:ring-2 focus-visible:ring-black focus-visible:ring-offset-2 focus-visible:outline-hidden sm:text-xl"
+          className="mt-4 block w-full resize-none rounded-base border border-outline bg-secondary-background px-4 py-3 text-lg text-foreground placeholder:text-foreground/50 focus-visible:ring-2 focus-visible:ring-black focus-visible:ring-offset-2 focus-visible:outline-hidden sm:text-xl"
         />
         {photo && (
           <div className="mt-3 flex items-center gap-3">
@@ -94,13 +94,13 @@ export function QuestionForm({ ref, text, onText, photo, onPhoto, reading, onRea
               Start
             </Button>
           )}
-          <p id={`${id}-photo`} className="text-sm text-muted max-sm:basis-full sm:ml-2">
+          <p id={`${id}-photo`} className="text-sm text-muted">
             Keep names and faces out of photos.
           </p>
         </div>
       </form>
 
-      <ul aria-label="Examples" className="grid gap-2">
+      <ul aria-label="Examples" className="grid gap-2 max-md:order-3">
         {(Object.keys(EXAMPLES) as ExampleName[]).map((name) => (
           <li key={name}>
             <button
