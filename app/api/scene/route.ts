@@ -32,7 +32,7 @@ export async function POST(request: Request) {
 
   // A plain equation is solved by our own code, so it works without the AI.
   const needsNoAI = "text" in source && askedEquation(source.text) !== null;
-  if (!process.env.SERV_API_KEY && !needsNoAI) return no(SAY.busy, 503);
+  if (!process.env.ADAPTION_API_KEY && !needsNoAI) return no(SAY.busy, 503);
   try {
     const result = await buildScene(source, { signal: request.signal });
     if (!result) return no(SAY.failed);

@@ -1,6 +1,6 @@
 /**
  * Scores the word matcher and both agents on questions they have never seen, and writes eval/results.md.
- * `npm run eval` runs everything and needs SERV_API_KEY. `npm run eval -- words` runs only the word matcher.
+ * `npm run eval` runs everything and needs ADAPTION_API_KEY. `npm run eval -- words` runs only the word matcher.
  */
 import { writeFile } from "node:fs/promises";
 
@@ -26,7 +26,7 @@ function readRight(q: Question, got: Read | null) {
   return got.sum === q.sum && (sameOrder || swapped);
 }
 
-/** Runs a few at a time, so SERV isn't flooded. */
+/** Runs a few at a time, so Adaption isn't flooded. */
 async function each<A, B>(list: A[], run: (item: A) => Promise<B>, atOnce = 16) {
   const out: B[] = [];
   let next = 0;
@@ -56,7 +56,7 @@ const byWords = all.filter((q) => readRight(q, matchWords(q.question))).length;
 console.log(`Word matcher: ${byWords} of ${all.length}`);
 
 if (process.argv[2] !== "words") {
-  if (!process.env.SERV_API_KEY) throw new Error("SERV_API_KEY is missing. Put it in .env.local first.");
+  if (!process.env.ADAPTION_API_KEY) throw new Error("ADAPTION_API_KEY is missing. Put it in .env.local first.");
 
   const read = await each(all, async (q) => {
     const result = await buildScene({ text: q.question }).catch((error: Error) => ({ failed: error.message }));

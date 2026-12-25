@@ -2,7 +2,7 @@ import type { Equation, Task } from "./equation";
 import type { Plan } from "./plan";
 import type { Story } from "./story";
 
-/** Five saved plans, so the examples play without calling SERV. */
+/** Five saved plans, so the examples play without calling Adaption. */
 export const EXAMPLES = {
   frog: {
     question: "A frog is crossing a pond 24 metres wide. It jumps 4 metres each time. How many jumps does it need?",

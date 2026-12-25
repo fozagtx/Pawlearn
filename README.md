@@ -99,7 +99,7 @@ Pawlearn is live at [pawlearn.vercel.app](https://pawlearn.vercel.app).
 | Questions read correctly | 78 of 78 |
 | Dog messages that give away the answer | 0 of 339 |
 
-Two earlier runs that day read 75 and 76 of the 78, so expect an occasional miss. The numbers it read are always shown, and you can fix them. No teacher or student has tested it yet.
+These scores are from the model used before, Gemini 3.5 Flash Lite. Qwen4 35B has not been scored yet. Two earlier runs that day read 75 and 76 of the 78, so expect an occasional miss. The numbers it read are always shown, and you can fix them. No teacher or student has tested it yet.
 
 It can't do powers such as x², square roots, two equations at once, or more than 4 sums.
 
@@ -107,7 +107,7 @@ It can't do powers such as x², square roots, two equations at once, or more tha
 
 ## Built with
 
-Next.js for the app, Gemini 3.5 Flash Lite through [SERV](https://console.openserv.ai) for reading questions and writing hints, and [Neon](https://neon.tech) Postgres for saved progress.
+Next.js for the app, Qwen4 35B through [Adaption](https://adaptionlabs.ai) for reading questions and writing hints, and [Neon](https://neon.tech) Postgres for saved progress.
 
 ```bash
 npm install

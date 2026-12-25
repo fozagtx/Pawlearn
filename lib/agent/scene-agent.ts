@@ -2,7 +2,7 @@ import { isStepCount, ToolLoopAgent, type LanguageModel } from "ai";
 
 import { askedEquation } from "../equation";
 import { SCENE_INSTRUCTIONS } from "./instructions";
-import { model as serv } from "./model";
+import { model as adaption } from "./model";
 import { sceneTools, type Box, type SceneResult } from "./tools";
 
 export type Source = { text: string } | { photo: Uint8Array };
@@ -14,7 +14,7 @@ export async function buildScene(source: Source, options: { model?: LanguageMode
 
   const box: Box<SceneResult> = {};
   const agent = new ToolLoopAgent({
-    model: options.model ?? serv,
+    model: options.model ?? adaption,
     instructions: SCENE_INSTRUCTIONS,
     tools: sceneTools(box, "text" in source ? source.text : undefined),
     toolChoice: "required",

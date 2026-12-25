@@ -1,6 +1,6 @@
 /**
- * The "First call" test: one typed question, one photo and one two-step tool loop through SERV.
- * Run it with `npm run first-call`. It needs SERV_API_KEY.
+ * The "First call" test: one typed question, one photo and one two-step tool loop through Adaption.
+ * Run it with `npm run first-call`. It needs ADAPTION_API_KEY.
  */
 import { readFile } from "node:fs/promises";
 
@@ -23,8 +23,8 @@ async function check(name: string, run: () => Promise<{ passed: boolean; saw: un
   }
 }
 
-if (!process.env.SERV_API_KEY) {
-  console.error("SERV_API_KEY is missing. Put it in .env.local first.");
+if (!process.env.ADAPTION_API_KEY) {
+  console.error("ADAPTION_API_KEY is missing. Put it in .env.local first.");
   process.exit(1);
 }
 
@@ -39,11 +39,11 @@ const passed = [
     return { passed: !!saw && "plan" in saw && "sum" in saw.plan && saw.plan.sum === "multiply" && [saw.plan.first, saw.plan.second].sort().join() === "12,7", saw };
   }),
   await check("two-step tool loop", async () => {
-    // The second call needs the first one's result, so it only works if SERV takes the tool call and its signature back.
+    // The second call needs the first one's result, so it only works if Adaption takes the tool call back.
     const got: string[] = [];
     const result = await generateText({
       model,
-      instructions: "You pass a code from one tool to another.", // SERV refuses a request with no system prompt
+      instructions: "You pass a code from one tool to another.",
       prompt: "Call getCode. Then call sendCode with exactly the code you were given.",
       tools: {
         getCode: tool({ description: "Gives you a code.", inputSchema: z.object({}), execute: async () => ({ code: "paw-7319" }) }),
