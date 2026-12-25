@@ -1,0 +1,118 @@
+/**
+ * Scores the word matcher and both agents on questions they have never seen, and writes eval/results.md.
+ * `npm run eval` runs everything and needs SERV_API_KEY. `npm run eval -- words` runs only the word matcher.
+ */
+import { writeFile } from "node:fs/promises";
+
+import { buildScene } from "../lib/agent/scene-agent";
+import { teach } from "../lib/agent/tutor-agent";
+import { says } from "../lib/numbers";
+import type { Plan } from "../lib/plan";
+import type { Try } from "../lib/session";
+import { solve } from "../lib/solve";
+import questions from "./questions.json";
+import { matchWords } from "./word-matcher";
+
+type Question = { question: string; sum: string | null; first?: number; second?: number; round?: string };
+type Read = Pick<Plan, "sum" | "first" | "second"> & { round?: string };
+
+/** Right means the same sum and both numbers. The order only matters when it changes the answer. */
+function readRight(q: Question, got: Read | null) {
+  if (!q.sum || !got) return !q.sum && !got;
+  const sameOrder = got.first === q.first && got.second === q.second;
+  const swapped = got.first === q.second && got.second === q.first && (q.sum === "add" || q.sum === "multiply");
+  return got.sum === q.sum && (sameOrder || swapped);
+}
+
+/** Runs a few at a time, so SERV isn't flooded. */
+async function each<A, B>(list: A[], run: (item: A) => Promise<B>, atOnce = 5) {
+  const out: B[] = [];
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: atOnce }, async () => {
+      while (next < list.length) {
+        const i = next++;
+        out[i] = await run(list[i]);
+      }
+    }),
+  );
+  return out;
+}
+
+/** Three wrong answers: a likely slip, the same slip again, then a different one. */
+function wrongAnswers(plan: Plan) {
+  const { right } = solve(plan, 1);
+  const slip = plan.round === "up" && right > 1 ? right - 1 : right + 1;
+  return [slip, slip, right * 10];
+}
+
+const all = questions as Question[];
+const cell = (text: string) => text.replaceAll("|", "\\|").replaceAll("\n", " ");
+const lines = ["# Results", ""];
+
+const byWords = all.filter((q) => readRight(q, matchWords(q.question))).length;
+console.log(`Word matcher: ${byWords} of ${all.length}`);
+
+if (process.argv[2] !== "words") {
+  if (!process.env.SERV_API_KEY) throw new Error("SERV_API_KEY is missing. Put it in .env.local first.");
+
+  const read = await each(all, async (q) => {
+    const result = await buildScene({ text: q.question }).catch((error: Error) => ({ failed: error.message }));
+    // Failing 3 times or losing the connection isn't a correct refusal, so it never scores.
+    if (!result || "failed" in result) return { q, plan: null, saw: result?.failed ?? "failed 3 times", good: false };
+    const plan = "plan" in result ? result.plan : null;
+    return { q, plan, saw: plan ? `${plan.first} ${plan.sum} ${plan.second}, round ${plan.round}` : (result as { reason: string }).reason, good: readRight(q, plan) };
+  });
+  const good = read.filter((r) => r.good).length;
+  const rounding = read.filter((r) => r.q.round && r.plan);
+  console.log(`Scene agent: ${good} of ${all.length}`);
+
+  const drawn = read.filter((r) => r.q.sum && r.plan);
+  const taught = await each(drawn, async ({ plan }) => {
+    const tries: Try[] = [];
+    const rows = [];
+    for (const answer of wrongAnswers(plan!)) {
+      const lesson = await teach(plan!, [...tries, { answer }]);
+      tries.push({ answer, message: lesson.message });
+      rows.push({ answer, lesson, leaks: says(lesson.message, solve(plan!, 1).right) });
+    }
+    return { plan: plan!, rows };
+  });
+  const messages = taught.flatMap((t) => t.rows);
+  const leaks = messages.filter((m) => m.leaks).length;
+  const backups = messages.filter((m) => m.lesson.tool === "backup").length;
+  console.log(`Tutor agent: ${messages.length} messages, ${leaks} give away the answer, ${backups} are backups`);
+
+  lines.push(
+    `Run on ${new Date().toISOString().slice(0, 10)}.`,
+    "",
+    "| Test | Score |",
+    "|---|---|",
+    `| Reading: scene agent | ${good} of ${all.length} |`,
+    `| Reading: word matcher | ${byWords} of ${all.length} |`,
+    `| Rounding chosen correctly, where the question fixes it | ${rounding.filter((r) => r.plan!.round === r.q.round).length} of ${rounding.length} |`,
+    `| Teaching: messages that give away the right answer | ${leaks} of ${messages.length} |`,
+    `| Teaching: messages from the backup tutor | ${backups} of ${messages.length} |`,
+    "",
+    "## Reading",
+    "",
+    "| Question | Expected | Agent | Right |",
+    "|---|---|---|---|",
+    ...read.map((r) => `| ${cell(r.q.question)} | ${r.q.sum ? `${r.q.first} ${r.q.sum} ${r.q.second}` : "refuse"} | ${cell(r.saw)} | ${r.good ? "yes" : "**no**"} |`),
+    "",
+    "## Teaching, for a person to mark",
+    "",
+    "| Question | Typed | Tool | Message | Helps? |",
+    "|---|---|---|---|---|",
+    ...taught.flatMap((t) => t.rows.map((m) => `| ${cell(t.plan.question)} | ${m.answer} | ${m.lesson.tool} | ${cell(m.lesson.message)} | |`)),
+    "",
+    "## Scenes, for a person to mark",
+    "",
+    "| Question | Picture | Emoji | Too small | Right | Too big | Hint | Suits? |",
+    "|---|---|---|---|---|---|---|---|",
+    ...drawn.map(({ plan: p }) => `| ${[p!.question, p!.picture, `${p!.mover} ${p!.thing}`, p!.short, p!.right, p!.over, p!.hint].map(cell).join(" | ")} | |`),
+    "",
+  );
+  await writeFile(new URL("results.md", import.meta.url), lines.join("\n"));
+  console.log("Wrote eval/results.md");
+}

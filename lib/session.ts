@@ -1,0 +1,151 @@
+import type { Reason } from "./agent/tools";
+import type { Plan } from "./plan";
+import { solve } from "./solve";
+import { explain, nameMistake } from "./tutor";
+
+/** What the tutor gives the student after a wrong answer. */
+export type Lesson = {
+  tool: "hint" | "smallerStep" | "replay" | "backup";
+  message: string;
+  smaller?: { answer: number; unit: string };
+};
+
+/** One wrong answer, and what the dog said about it. */
+export type Try = { answer: number; message?: string };
+
+export type Step = "ask" | "reading" | "answer" | "watch" | "wrong" | "practice" | "done";
+
+/** Lives in the page until it is closed. Nothing here is saved anywhere else. */
+export type Session = {
+  step: Step;
+  plan: Plan | null;
+  answer: number | null;
+  tries: Try[];
+  lesson: Lesson | null;
+  /** The same story with new numbers, ready for Next one. */
+  next: Plan | null;
+  /** Questions right on the first try. */
+  paws: number;
+  /** Why the last question could not be read. */
+  notice: string | null;
+  /** Goes up each time the scene plays, so React starts it again. */
+  run: number;
+  slow: boolean;
+};
+
+export const START: Session = {
+  step: "ask",
+  plan: null,
+  answer: null,
+  tries: [],
+  lesson: null,
+  next: null,
+  paws: 0,
+  notice: null,
+  run: 0,
+  slow: false,
+};
+
+export type Action =
+  | { type: "read" }
+  | { type: "stop"; notice?: string }
+  | { type: "load"; plan: Plan }
+  | { type: "renumber"; plan: Plan }
+  | { type: "go"; answer: number; next: Plan | null }
+  | { type: "lesson"; lesson: Lesson }
+  | { type: "sceneEnded" }
+  | { type: "watchAgain" }
+  | { type: "newQuestion" };
+
+const begin = (s: Session, plan: Plan): Session => ({ ...START, paws: s.paws, run: s.run + 1, step: "answer", plan });
+
+/** Shows the lesson. A replay lesson also starts the scene again at half speed. */
+const show = (s: Session): Session => (s.lesson?.tool === "replay" ? { ...s, run: s.run + 1, slow: true } : s);
+
+export function reduce(s: Session, action: Action): Session {
+  switch (action.type) {
+    case "read":
+      return { ...s, step: "reading", notice: null };
+    case "stop":
+      return { ...s, step: "ask", notice: action.notice ?? null };
+    case "load":
+    case "renumber":
+      return begin(s, action.plan);
+    case "go": {
+      if (!s.plan) return s;
+      const wrong = solve(s.plan, action.answer).result !== "right";
+      return {
+        ...s,
+        step: "watch",
+        answer: action.answer,
+        tries: wrong ? [...s.tries, { answer: action.answer }] : s.tries,
+        lesson: null,
+        next: wrong ? null : action.next,
+        run: s.run + 1,
+        slow: false,
+      };
+    }
+    case "lesson": {
+      if (s.lesson || (s.step !== "watch" && s.step !== "wrong") || s.tries.length === 0) return s;
+      const tries = s.tries.map((t, i) => (i === s.tries.length - 1 ? { ...t, message: action.lesson.message } : t));
+      const taught = { ...s, tries, lesson: action.lesson };
+      return s.step === "wrong" ? show(taught) : taught;
+    }
+    case "sceneEnded": {
+      if (s.step !== "watch" || !s.plan || s.answer === null) return s;
+      if (solve(s.plan, s.answer).result !== "right") return show({ ...s, step: "wrong" });
+      return s.tries.length > 0 ? { ...s, step: "practice" } : { ...s, step: "done", paws: s.paws + 1 };
+    }
+    case "watchAgain":
+      return { ...s, run: s.run + 1, slow: false };
+    case "newQuestion":
+      return { ...START, paws: s.paws, run: s.run + 1 };
+  }
+}
+
+/** True when the last two tries went wrong in the same way. */
+export function sameMistakeAgain(plan: Plan, tries: Try[]) {
+  if (tries.length < 2) return false;
+  const [a, b] = tries.slice(-2);
+  const mistake = nameMistake(plan, b.answer);
+  return a.answer === b.answer || (mistake !== "unknown" && nameMistake(plan, a.answer) === mistake);
+}
+
+export const backupLesson = (plan: Plan, answer: number): Lesson => ({ tool: "backup", message: explain(plan, answer) });
+
+export const LONGEST_QUESTION = 500;
+
+export const SAY = {
+  tooLong: "Please use a shorter question.",
+  empty: "Type a question or add a photo first.",
+  badPhoto: "I couldn’t read that photo. Please type the question.",
+  failed: "I couldn’t draw that one. Please check the question and try again.",
+  busy: "The AI is busy. Please try again.",
+};
+
+export const WHY: Record<Reason, string> = {
+  "more than one sum": "I can draw questions with one sum: add, subtract, multiply or divide.",
+  "a number is missing": "I can only find one number. Is part of the question missing?",
+  "not a maths question": "I only know maths. Try a maths question.",
+  "can't be read": SAY.badPhoto,
+};
+
+/** What the dog says and how it looks at each step. */
+export function dogSays(s: Session, readingIsSlow = false): { mood: "wait" | "think" | "happy"; text: string; dots?: boolean } {
+  switch (s.step) {
+    case "ask":
+      return s.notice ? { mood: "think", text: s.notice } : { mood: "wait", text: "Which one are you stuck on?" };
+    case "reading":
+      return { mood: "wait", text: readingIsSlow ? "Still reading. Nearly there." : "Reading your question.", dots: true };
+    case "answer":
+      return { mood: "wait", text: "What do you think? A guess is fine." };
+    case "watch":
+      return { mood: "wait", text: "Let’s see what happens." };
+    case "wrong":
+      return s.lesson ? { mood: "think", text: s.lesson.message } : { mood: "think", text: "Let me think.", dots: true };
+    case "practice":
+      return { mood: "happy", text: s.next ? "That’s it! Now try these numbers." : "That’s it! You worked it out." };
+    case "done":
+      return { mood: "happy", text: "You’ve got this one." };
+  }
+}

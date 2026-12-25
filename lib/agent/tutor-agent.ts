@@ -1,0 +1,51 @@
+import { isStepCount, ToolLoopAgent, type LanguageModel } from "ai";
+
+import type { Plan } from "../plan";
+import { backupLesson, sameMistakeAgain, type Lesson, type Try } from "../session";
+import { solve } from "../solve";
+import { nameMistake } from "../tutor";
+import { TUTOR_INSTRUCTIONS } from "./instructions";
+import { model as serv } from "./model";
+import { tutorTools, type Box } from "./tools";
+
+/** Everything the agent is told, with the maths already done by code. */
+function brief(plan: Plan, tries: Try[]) {
+  const { right } = solve(plan, 1);
+  const latest = tries[tries.length - 1];
+  return JSON.stringify(
+    {
+      question: plan.question,
+      rightAnswer: right,
+      answerCounts: plan.answerUnit,
+      tries: tries.map((t) => ({ answer: t.answer, mistake: nameMistake(plan, t.answer), ...(t.message && { youSaid: t.message }) })),
+      latestMistake: nameMistake(plan, latest.answer),
+      sceneShowed: solve(plan, latest.answer).sentence,
+    },
+    null,
+    2,
+  );
+}
+
+/** Loop 2. Always returns something for the dog to say: the backup message if the agent fails 3 times or can't be reached. */
+export async function teach(plan: Plan, tries: Try[], options: { model?: LanguageModel; signal?: AbortSignal } = {}): Promise<Lesson> {
+  const box: Box<Lesson> = {};
+  const { answer } = tries[tries.length - 1];
+  const earlier = tries.map((t) => t.message).filter((m) => m !== undefined);
+
+  const agent = new ToolLoopAgent({
+    model: options.model ?? serv,
+    instructions: TUTOR_INSTRUCTIONS,
+    tools: tutorTools(box, { plan, answer, earlier }),
+    // The same mistake twice always brings a smaller question.
+    activeTools: sameMistakeAgain(plan, tries) ? ["smallerStep"] : undefined,
+    toolChoice: "required",
+    stopWhen: [isStepCount(3), () => box.value !== undefined],
+  });
+
+  try {
+    await agent.generate({ prompt: brief(plan, tries), timeout: 20_000, abortSignal: options.signal });
+  } catch (error) {
+    if (!options.signal?.aborted) console.error("The tutor agent failed, so the backup message is used.", error);
+  }
+  return box.value ?? backupLesson(plan, answer);
+}
