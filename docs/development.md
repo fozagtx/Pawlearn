@@ -16,7 +16,8 @@ The examples and typed equations work without any keys. Put these in `.env.local
 
 | Key | What it turns on |
 | --- | --- |
-| `SERV_API_KEY` | Other typed questions, photos and the dog's own messages. Get one at [console.openserv.ai](https://console.openserv.ai/signup) |
+| `ADAPTION_API_KEY` | Other typed questions, photos and the dog's own messages. Get one in [Adaption](https://adaptionlabs.ai/app/settings?tab=api_keys), under Settings, then API keys |
+| `ADAPTION_MODEL` | Another Adaption model, to compare it. It has to read pictures and call tools. The default is `qwen4-35b-a3b` |
 | `DATABASE_URL` | Saved progress, in any Postgres. The app makes its own table |
 
 ## Tests
@@ -24,11 +25,11 @@ The examples and typed equations work without any keys. Put these in `.env.local
 ```bash
 npm test               # the test suite, with a stand-in for the AI
 npm run typecheck      # types
-npm run first-call     # one typed question, one photo and one two-step call to SERV
+npm run first-call     # one typed question, one photo and one two-step call to Adaption
 npm run eval           # scores the AI and writes eval/results.md
 ```
 
-`first-call` and `eval` need `SERV_API_KEY` and use credit.
+`first-call` and `eval` need `ADAPTION_API_KEY` and use credit.
 
 ## Repository
 

@@ -3,7 +3,7 @@
 ## Reading a question
 
 1. A typed equation, such as `2x + 3 = 11`, is read and solved by code. It never goes to the AI.
-2. Any other question or photo goes to the AI through SERV. It picks the sums, the numbers, the story and the words for the scene. It never works out an answer.
+2. Any other question or photo goes to the AI through Adaption. It picks the sums, the numbers, the story and the words for the scene. It never works out an answer.
 3. Code checks the plan. For example, every number must be in the question or be one that everyone knows, such as 7 days in a week. If something is wrong, the AI is told what to fix.
 4. The AI gets 4 tries and 20 seconds. If it can't draw the question, the dog says why.
 
@@ -32,8 +32,8 @@ Code checks the message before the student sees it. It can't have the right answ
 
 | What | Where it goes |
 | --- | --- |
-| Question or photo | To SERV and its AI model. Typed equations skip this step. Photos are not saved |
-| Answers | To SERV, so the dog can help |
+| Question or photo | To Adaption and its AI model. Typed equations skip this step. Photos are not saved |
+| Answers | To Adaption, so the dog can help |
 | Nickname | To the database only |
 | Paw prints, questions solved, and the open question with its tries | To the database |
 
@@ -50,5 +50,7 @@ Anyone who has a student's code can open their progress.
 | Algebra questions | 14 of 14 |
 | A simple keyword matcher on the same 78 | 23 of 78 |
 | Dog messages that give away the answer | 0 of 339 |
+
+These scores are from the model used before, Gemini 3.5 Flash Lite. Qwen4 35B has not been scored yet.
 
 Code read 6 of the 78, because they are typed equations. The AI read the rest. The instructions were improved with most of these questions, so new ones can score lower. Before algebra was added, the AI read 9 of 10 questions it had not seen before and refused 1.

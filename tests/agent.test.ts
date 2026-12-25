@@ -163,7 +163,7 @@ describe("tutor agent", () => {
     expect(model.doGenerateCalls[0].tools?.map((t) => t.name)).toEqual(["smallerStep"]);
   });
 
-  describe("when SERV is down", () => {
+  describe("when Adaption is down", () => {
     afterEach(() => vi.restoreAllMocks());
     test("uses the backup message", async () => {
       vi.spyOn(console, "error").mockImplementation(() => {});

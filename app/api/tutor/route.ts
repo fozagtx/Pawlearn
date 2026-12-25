@@ -13,6 +13,6 @@ export async function POST(request: Request) {
   if (!body.success) return Response.json({ error: "That isn't a question and its tries." }, { status: 400 });
 
   const { plan, tries } = body.data;
-  if (!process.env.SERV_API_KEY) return Response.json(backupLesson(plan, tries[tries.length - 1].answer));
+  if (!process.env.ADAPTION_API_KEY) return Response.json(backupLesson(plan, tries[tries.length - 1].answer));
   return Response.json(await teach(plan, tries, { signal: request.signal }));
 }

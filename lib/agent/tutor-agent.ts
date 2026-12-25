@@ -5,7 +5,7 @@ import { backupLesson, sameMistakeAgain, type Lesson, type Try } from "../sessio
 import { solve } from "../solve";
 import { nameMistake } from "../tutor";
 import { TUTOR_INSTRUCTIONS } from "./instructions";
-import { model as serv } from "./model";
+import { model as adaption } from "./model";
 import { tutorTools, type Box } from "./tools";
 
 /** Everything the agent is told, with the maths already done by code. */
@@ -36,7 +36,7 @@ export async function teach(plan: Task, tries: Try[], options: { model?: Languag
   const hasNoSmaller = isEquation(plan) && !smallerSum(plan);
 
   const agent = new ToolLoopAgent({
-    model: options.model ?? serv,
+    model: options.model ?? adaption,
     instructions: TUTOR_INSTRUCTIONS,
     tools: tutorTools(box, { plan, answer, earlier }),
     // The same mistake twice always brings a smaller question.

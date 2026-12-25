@@ -17,7 +17,7 @@ const levels = (easy: Example, medium: Example, hard: Example) => [
   { level: "Hard" as Level, example: hard },
 ];
 
-/** Saved questions to learn from. They play without calling SERV. */
+/** Saved questions to learn from. They play without calling Adaption. */
 export const TOPICS = {
   Adding: levels(
     EXAMPLES.balloons,
