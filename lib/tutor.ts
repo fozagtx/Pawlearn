@@ -1,3 +1,4 @@
+import { equationMistake, explainEquation, isEquation, practiceEquation, type EquationMistake, type Task } from "./equation";
 import { says } from "./numbers";
 import type { Plan } from "./plan";
 import { solve, work } from "./solve";
@@ -5,30 +6,25 @@ import { solve, work } from "./solve";
 const DID = { add: "added", subtract: "subtracted", multiply: "multiplied", divide: "divided" };
 
 export type Mistake =
-  | "rounded down"
-  | "rounded up"
-  | "added"
-  | "subtracted"
-  | "multiplied"
-  | "divided"
-  | "ten times too big"
-  | "ten times too small"
-  | "one away"
-  | "unknown";
+  "rounded down" | "rounded up" | "added" | "subtracted" | "multiplied" | "divided" | "ten times too big" | "ten times too small" | EquationMistake | "one away" | "unknown";
 
 /** Names the mistake, by comparing the answer with common ones. */
-export function nameMistake(plan: Plan, answer: number): Mistake {
-  const { first, second, sum, round } = plan;
+export function nameMistake(plan: Task, answer: number): Mistake {
   const { right } = solve(plan, answer);
-  const exact = first / second;
-
-  if (round === "up" && answer === Math.floor(exact)) return "rounded down";
-  if (round === "down" && answer === Math.ceil(exact)) return "rounded up";
-  for (const name of ["add", "subtract", "multiply", "divide"] as const) {
-    if (name !== sum && Math.abs(work(name, first, second) - answer) < 0.01) return DID[name] as Mistake;
+  if (isEquation(plan)) {
+    const mistake = equationMistake(plan, answer);
+    if (mistake) return mistake;
+  } else {
+    const { first, second, sum, round } = plan;
+    const exact = first / second;
+    if (round === "up" && answer === Math.floor(exact)) return "rounded down";
+    if (round === "down" && answer === Math.ceil(exact)) return "rounded up";
+    for (const name of ["add", "subtract", "multiply", "divide"] as const) {
+      if (name !== sum && Math.abs(work(name, first, second) - answer) < 0.01) return DID[name] as Mistake;
+    }
   }
-  if (Math.abs(answer - right * 10) < 0.001) return "ten times too big";
-  if (Math.abs(answer - right / 10) < 0.001) return "ten times too small";
+  if (right !== 0 && Math.abs(answer - right * 10) < 0.001) return "ten times too big";
+  if (right !== 0 && Math.abs(answer - right / 10) < 0.001) return "ten times too small";
   if (Math.abs(answer - right) === 1) return "one away";
   return "unknown";
 }
@@ -36,7 +32,8 @@ export function nameMistake(plan: Plan, answer: number): Mistake {
 const NO_HINT = "Read the question again. What is it asking for?";
 
 /** The backup message: what probably went wrong, then the plan's hint. It never says the right answer. */
-export function explain(plan: Plan, answer: number) {
+export function explain(plan: Task, answer: number) {
+  if (isEquation(plan)) return explainEquation(plan, answer);
   const mistake = nameMistake(plan, answer);
   const { right } = solve(plan, answer);
   const hint = says(plan.hint, right) ? NO_HINT : plan.hint;
@@ -61,8 +58,7 @@ function near(n: number) {
   return pick([-3, -2, -1, 1, 2, 3].map((k) => n + k * step).filter((v) => v >= 2));
 }
 
-const timesIn = (text: string, n: number) =>
-  text.match(new RegExp(`(?<![\\d.,])${String(n).replace(".", "\\.")}(?![\\d]|[.,]\\d)`, "g"))?.length ?? 0;
+const timesIn = (text: string, n: number) => text.match(new RegExp(`(?<![\\d.,])${String(n).replace(".", "\\.")}(?![\\d]|[.,]\\d)`, "g"))?.length ?? 0;
 
 /** Swaps the numbers that a text has exactly once, so it never changes the wrong one. */
 export const swapNumbers = (text: string, changed: Map<number, number>) =>
@@ -77,7 +73,10 @@ export function renumber(plan: Plan, first: number, second: number): Plan {
 }
 
 /** The same story with new numbers, or null if the numbers can't be swapped safely. */
-export function practice(plan: Plan): Plan | null {
+export function practice(plan: Plan): Plan | null;
+export function practice(plan: Task): Task | null;
+export function practice(plan: Task): Task | null {
+  if (isEquation(plan)) return practiceEquation(plan, near);
   const { sum, round, picture } = plan;
   const { right } = solve(plan, 1);
   if (![plan.first, plan.second].every(Number.isInteger)) return null;

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Divide, Minus, Plus, X } from "lucide-react";
+import { Divide, Equal, Minus, Plus, X } from "lucide-react";
 
 import { HeroArt } from "@/components/art/hero";
 import { Logo } from "@/components/art/logo";
@@ -13,12 +13,12 @@ import { MotionRoot } from "@/components/landing/motion-root";
 import { Nav } from "@/components/landing/nav";
 import { buttonVariants } from "@/components/ui/button";
 import { ThreeCards, type Card } from "@/components/ui/three-cards";
-import { EXAMPLES, type ExampleName } from "@/lib/examples";
+import { exampleNamed, type ExampleName } from "@/lib/examples";
 
 const steps: Card[] = [
   {
     name: "Type your answer",
-    description: "Bring a maths question with up to four sums. Type it or take a photo.",
+    description: "Bring a maths question or an equation. Type it or take a photo.",
     image: <StepAnswer className="w-full" />,
     featured: true,
   },
@@ -31,6 +31,7 @@ const sums: { name: string; icon: React.ReactNode; example: ExampleName }[] = [
   { name: "Subtract", icon: <Minus />, example: "bike" },
   { name: "Multiply", icon: <X />, example: "train" },
   { name: "Divide", icon: <Divide />, example: "frog" },
+  { name: "Algebra", icon: <Equal />, example: "scale" },
 ];
 
 export default function Page() {
@@ -45,9 +46,9 @@ export default function Page() {
           <ThreeCards cards={steps} />
         </Section>
         <Section id="bring" title="What you can bring">
-          <Bento className="sm:grid-cols-2 lg:grid-cols-4">
+          <Bento className="sm:grid-cols-2 lg:grid-cols-3">
             {sums.map(({ name, icon, example }) => (
-              <BentoCard key={name} title={name} body={EXAMPLES[example].question}>
+              <BentoCard key={name} title={name} body={exampleNamed(example)?.question}>
                 <Link href={`/app?example=${example}`} className={buttonVariants({ variant: "highlight", className: "self-start" })}>
                   <span aria-hidden="true">{icon}</span>
                   Try this one
@@ -55,6 +56,7 @@ export default function Page() {
                 </Link>
               </BentoCard>
             ))}
+            <BentoCard title="More soon" tone="yellow" body="These topics work right now, and so do fractions and percents. We are adding more soon." />
           </Bento>
         </Section>
         <div className="pt-24">

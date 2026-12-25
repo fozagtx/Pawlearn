@@ -1,4 +1,4 @@
-import type { Plan } from "./plan";
+import type { Task } from "./equation";
 import { nextStory, type Session, type Try } from "./session";
 import type { Story } from "./story";
 
@@ -13,7 +13,7 @@ export type Progress = {
   /** Every question they got right in the end. */
   solved: number;
   /** The question they are on, so they can carry on with it. */
-  open: { plan: Plan; tries: Try[]; story: Story | null } | null;
+  open: { plan: Task; tries: Try[]; story: Story | null } | null;
 };
 
 export type Saved = Progress & { code: string };

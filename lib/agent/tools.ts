@@ -1,12 +1,13 @@
 import { tool } from "ai";
 import { z } from "zod";
 
+import { readEquation, type Equation } from "../equation";
 import { numbersFor, numbersIn } from "../numbers";
 import { Plan } from "../plan";
 import { work } from "../solve";
 import type { Lesson } from "../session";
 import { MOST_PARTS, rightAnswer, type Part, type Story } from "../story";
-import { checkAllUsed, checkMessage, checkPartStyle, checkPlan, checkStory, checkUnit, type Asked, type Smaller } from "./checks";
+import { checkAllUsed, checkEquation, checkMessage, checkPartStyle, checkPlan, checkStory, checkUnit, checkWhole, type Asked, type Smaller } from "./checks";
 import { mend } from "./mend";
 
 /** Holds the first thing an agent makes that passes its checks. The loop stops as soon as it is filled. */
@@ -33,7 +34,7 @@ const UNUSED = 100;
 
 export const REASONS = ["too many sums", "needs other maths", "a number is missing", "not a maths question", "can't be read"] as const;
 export type Reason = (typeof REASONS)[number];
-export type SceneResult = { plan: Plan } | { story: Story } | { reason: Reason };
+export type SceneResult = { plan: Plan | Equation } | { story: Story } | { reason: Reason };
 
 const from = z.number().int().describe("0 if the question gives this number. Otherwise the part whose answer it is.");
 const MadePart = Plan.extend({ firstFrom: from, secondFrom: from });
@@ -66,6 +67,7 @@ function linkParts(question: string, made: z.infer<typeof MadePart>[]): Part[] {
 /** `typed` is the student's own text. It replaces the agent's copy, so the checks run on what the student wrote. */
 export function sceneTools(box: Box<SceneResult>, typed?: string) {
   let lookedAgain = false;
+  let askedAboutWhole = false;
   return {
     makeScene: tool({
       description: "Build the scene for a question that one sum solves. Returns the problems to fix, if there are any.",
@@ -90,8 +92,19 @@ export function sceneTools(box: Box<SceneResult>, typed?: string) {
         const words = parts.flatMap((part, i) => checkPartStyle(question, part).map((problem) => `Part ${i + 1}: ${problem}`));
         const plans = parts.map((part) => part.plan);
         const unused = checkAllUsed(question, plans);
-        if (wrong.length === 0) keepSpare(box, { story }, unused.length * UNUSED + words.length);
-        return reply(box, [...wrong, ...unused, ...words], { story });
+        const whole = askedAboutWhole ? [] : checkWhole(question, parts);
+        askedAboutWhole ||= whole.length > 0;
+        if (wrong.length === 0) keepSpare(box, { story }, (unused.length + whole.length) * UNUSED + words.length);
+        return reply(box, [...wrong, ...unused, ...whole, ...words], { story });
+      },
+    }),
+    makeEquation: tool({
+      description: "Build the scale for an equation with one letter. Our code solves it. Returns the problems to fix, if there are any.",
+      inputSchema: z.strictObject({ wholeQuestion: z.string(), equation: z.string().describe("Such as 3n + 5 = 20.") }),
+      execute: async ({ wholeQuestion, equation }) => {
+        const question = typed ?? wholeQuestion;
+        const solved = readEquation(equation);
+        return reply(box, checkEquation(question, solved), { plan: { question, equation: solved?.text ?? equation } });
       },
     }),
     cannotDraw: tool({
@@ -99,13 +112,14 @@ export function sceneTools(box: Box<SceneResult>, typed?: string) {
       inputSchema: z.strictObject({ reason: z.enum(REASONS) }),
       execute: async ({ reason }) => {
         // The agent sometimes takes a fraction or a time for harder maths. It gets asked to look again, once.
-        const looksDoable = !!typed && numbersIn(typed).length > 0 && numbersFor(typed).length > Math.max(1, numbersIn(typed).length);
-        if (looksDoable && !lookedAgain && (reason === "needs other maths" || reason === "a number is missing")) {
+        const numbers = numbersIn(typed ?? "").length;
+        const looksDoable = reason === "needs other maths" ? numbers > 0 : reason === "a number is missing" && numbers > 0 && numbersFor(typed!).length > Math.max(1, numbers);
+        if (looksDoable && !lookedAgain) {
           lookedAgain = true;
           return reply(
             box,
             [
-              "Look again. Fractions, percents, averages and units of time or length only need the four sums, and you can use numbers everyone knows. If it still can't be drawn, call cannotDraw again.",
+              "Look again and count the sums it takes. Fractions, percents, averages, prices, time, and a letter whose value is given (“If n = 5, what is…”) only need makeScene or makeParts, and you can use numbers everyone knows. An equation with one letter needs makeEquation. If it needs a power, a root, a shape's area or volume rule with pi, two unknown letters or more than 4 sums, call cannotDraw again.",
             ],
             { reason: reason as Reason },
           );

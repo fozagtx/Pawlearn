@@ -1,7 +1,8 @@
 import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { checkAllUsed, checkMessage, checkPartStyle, checkPlan, checkStory, checkUnit, type Smaller } from "@/lib/agent/checks";
+import { checkAllUsed, checkEquation, checkMessage, checkPartStyle, checkPlan, checkStory, checkUnit, checkWhole, type Smaller } from "@/lib/agent/checks";
+import { readEquation } from "@/lib/equation";
 import { mend } from "@/lib/agent/mend";
 import { buildScene } from "@/lib/agent/scene-agent";
 import { teach } from "@/lib/agent/tutor-agent";
@@ -117,7 +118,7 @@ describe("scene agent", () => {
     const model = standIn(["cannotDraw", { reason: "needs other maths" }]);
     expect(await buildScene({ text: "Two sevenths of 63 sheep are black. How many?" }, { model })).toEqual({ reason: "needs other maths" });
     expect(model.doGenerateCalls).toHaveLength(2);
-    expect(heard(model)).toContain("Look again.");
+    expect(heard(model)).toContain("Look again and count");
   });
 
   test("keeps the student's own words", async () => {
@@ -301,4 +302,84 @@ describe("checks on a message", () => {
   ])("a smaller step with %s", (_, message, smaller, problem) => expect(checkMessage(message, asked(), smaller).join(" ")).toContain(problem));
 
   test("a good smaller step", () => expect(checkMessage("What is 7 times 6?", asked(), { sum: "multiply", first: 7, second: 6 })).toEqual([]));
+});
+
+describe("equations", () => {
+  const five = "I think of a number, multiply it by 3 and add 5. I get 20. What is it?";
+
+  test("a plain equation never needs the AI", async () => {
+    const model = standIn(["makeEquation", {}]);
+    expect(await buildScene({ text: "Solve 2x+3=11" }, { model })).toEqual({ plan: { question: "Solve 2x+3=11", equation: "2x + 3 = 11" } });
+    expect(model.doGenerateCalls).toHaveLength(0);
+  });
+
+  test("the AI writes the equation and our code tidies it", async () => {
+    const model = standIn(["makeEquation", { wholeQuestion: five, equation: "3n+5=20" }]);
+    expect(await buildScene({ text: five }, { model })).toEqual({ plan: { question: five, equation: "3n + 5 = 20" } });
+  });
+
+  test("a wrong copy goes back to the AI", async () => {
+    const question = "Kim is stuck on 4b − 5 = 19. Help Kim find b.";
+    const model = standIn(["makeEquation", { wholeQuestion: question, equation: "4b + 5 = 19" }], ["makeEquation", { wholeQuestion: question, equation: "4b - 5 = 19" }]);
+    expect(await buildScene({ text: question }, { model })).toEqual({ plan: { question, equation: "4b − 5 = 19" } });
+    expect(heard(model)).toContain("Copy that equation.");
+  });
+
+  test.each([
+    ["not solvable", five, "x² = 20", "exactly one = sign and one letter"],
+    ["a number from nowhere", five, "3n + 6 = 20", "The number 6 is not in the question."],
+    ["a number left out", five, "3n = 20", "The question says 5"],
+    ["asks for something else", "If 2x + 3 = 11, what is 4x?", "2x + 3 = 11", "asks for more than x"],
+    ["two equations", "x + y = 5 and x + 1 = 3 and y + 2 = 5", "x + 1 = 3", "more than one equation"],
+    ["no unknown number", "Tom has 3 bags of 5 sweets and 20 pens.", "3x + 5 = 20", "no letter or unknown number"],
+  ])("sends back %s", (_, question, equation, problem) => {
+    expect(checkEquation(question, readEquation(equation)).join()).toContain(problem);
+  });
+
+  test("a numbered question from a photo is fine", () => {
+    expect(checkEquation("7. Solve 2x + 3 = 11", readEquation("2x + 3 = 11"))).toEqual([]);
+  });
+
+  test("the dog gets the next step, and can't say the letter", async () => {
+    const task = { question: "Solve 2x + 3 = 11", equation: "2x + 3 = 11" };
+    const model = standIn(["hint", { message: "x is 4." }], ["hint", { message: "Take 3 off both sides first." }]);
+    expect(await teach(task, [{ answer: 7 }], { model })).toEqual({ tool: "hint", message: "Take 3 off both sides first." });
+    expect(JSON.stringify(model.doGenerateCalls[0].prompt)).toContain("Take 3 off both sides first.");
+  });
+
+  test("a student who stopped early is only told the last step", async () => {
+    const model = standIn(["hint", { message: "Nearly! Share it between the boxes." }]);
+    await teach({ question: "Solve 2x + 3 = 11", equation: "2x + 3 = 11" }, [{ answer: 8 }], { model });
+    expect(JSON.stringify(model.doGenerateCalls[0].prompt)).toContain("Divide both sides by 2.");
+  });
+
+  test("a minus sign or a fraction doesn't hide the answer", () => {
+    const check = (equation: string, answer: number, message: string) => checkMessage(message, { plan: { question: equation, equation }, answer, earlier: [] }).join();
+    expect(check("x + 9 = 4", 2, "It is −5.")).toContain("gives away");
+    expect(check("4x = 3", 2, "Try 3/4.")).toContain("gives away");
+  });
+
+  test("the dog can't call a small answer too big", () => {
+    const check = (answer: number, message: string) => checkMessage(message, { plan: eggs, answer, earlier: [] });
+    expect(check(3, "That is too big. Look again.")).toEqual(["The student's answer is too small, not too big."]);
+    expect(check(30, "That is too small. Look again.")).toEqual(["The student's answer is too big, not too small."]);
+    expect(check(30, "That is too big. Look again.")).toEqual([]);
+  });
+});
+
+describe("what is left of the whole", () => {
+  const cake = "A cake is cut into 12 slices. You eat a third of it and your sister eats 2 slices. How many slices are left?";
+  const { plan } = STORY_EXAMPLE.parts[1];
+  const part = (sum: Plan["sum"], first: number, second: number, firstFrom = 0, secondFrom = 0) => ({ plan: { ...plan, sum, first, second }, firstFrom, secondFrom });
+  const wrong = [part("divide", 12, 3), part("subtract", 4, 2, 1)];
+
+  test("asks the AI to look again when it starts from a share", () => {
+    expect(checkWhole(cake, wrong).join()).toContain("not from the whole 12");
+    expect(checkWhole(cake, [part("divide", 12, 3), part("add", 4, 2, 1), part("subtract", 12, 6, 0, 2)])).toEqual([]);
+    expect(checkWhole("How many slices does your sister get?", wrong)).toEqual([]);
+  });
+
+  test("spots taking away from the total twice", () => {
+    expect(checkWhole(cake, [part("divide", 12, 3), part("subtract", 12, 4, 0, 1), part("subtract", 12, 10, 0, 2)]).join()).toContain("Two parts subtract from 12");
+  });
 });

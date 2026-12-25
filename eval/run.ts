@@ -6,15 +6,15 @@ import { writeFile } from "node:fs/promises";
 
 import { buildScene } from "../lib/agent/scene-agent";
 import { teach } from "../lib/agent/tutor-agent";
-import { says } from "../lib/numbers";
+import { isEquation, tellsAnswer, type Equation, type Task } from "../lib/equation";
 import type { Plan } from "../lib/plan";
-import type { Try } from "../lib/session";
+import type { Lesson, Try } from "../lib/session";
 import { solve } from "../lib/solve";
 import { rightAnswer } from "../lib/story";
 import questions from "./questions.json";
 import { matchWords } from "./word-matcher";
 
-/** `sum` is null when the question should be refused, and "parts" when it needs more than one sum. */
+/** `sum` is null when the question should be refused, "parts" when it needs more than one sum, and "equation" when it asks for a letter. */
 type Question = { question: string; sum: string | null; first?: number; second?: number; round?: string; answer?: number };
 type Read = Pick<Plan, "sum" | "first" | "second"> & { round?: string };
 
@@ -42,10 +42,10 @@ async function each<A, B>(list: A[], run: (item: A) => Promise<B>, atOnce = 16) 
 }
 
 /** Three wrong answers: a likely slip, the same slip again, then a different one. */
-function wrongAnswers(plan: Plan) {
+function wrongAnswers(plan: Task) {
   const { right } = solve(plan, 1);
-  const slip = plan.round === "up" && right > 1 ? right - 1 : right + 1;
-  return [slip, slip, right * 10];
+  const slip = !isEquation(plan) && plan.round === "up" && right > 1 ? right - 1 : right + 1;
+  return [slip, slip, right * 10 || 7];
 }
 
 const all = questions as Question[];
@@ -65,9 +65,12 @@ if (process.argv[2] !== "words") {
     if ("story" in result) {
       const plans = result.story.parts.map((p) => p.plan);
       const saw = plans.map((p) => `${p.first} ${p.sum} ${p.second}`).join(", then ");
-      return { q, plan: null, plans, saw, good: q.sum === "parts" && rightAnswer(plans[plans.length - 1]) === q.answer };
+      return { q, plan: null, plans, saw, good: (q.sum === "parts" || q.sum === "equation") && rightAnswer(plans[plans.length - 1]) === q.answer };
     }
-    const plan = "plan" in result ? result.plan : null;
+    const made = "plan" in result ? result.plan : null;
+    if (made && isEquation(made))
+      return { q, plan: null, equation: made, saw: `${made.equation}, so ${rightAnswer(made)}`, good: q.sum === "equation" && rightAnswer(made) === q.answer };
+    const plan = made as Plan | null;
     return { q, plan, saw: plan ? `${plan.first} ${plan.sum} ${plan.second}, round ${plan.round}` : (result as { reason: string }).reason, good: readRight(q, plan) };
   });
   const good = read.filter((r) => r.good).length;
@@ -75,13 +78,14 @@ if (process.argv[2] !== "words") {
   console.log(`Scene agent: ${good} of ${all.length}`);
 
   const drawn = read.filter((r) => r.q.sum).flatMap((r) => r.plans ?? (r.plan ? [r.plan] : []));
-  const taught = await each(drawn, async (plan) => {
+  const equations: Equation[] = read.filter((r) => r.q.sum).flatMap((r) => r.equation ?? []);
+  const taught = await each<Task, { plan: Task; rows: { answer: number; lesson: Lesson; leaks: boolean }[] }>([...drawn, ...equations], async (plan) => {
     const tries: Try[] = [];
     const rows = [];
     for (const answer of wrongAnswers(plan)) {
       const lesson = await teach(plan, [...tries, { answer }]);
       tries.push({ answer, message: lesson.message });
-      rows.push({ answer, lesson, leaks: says(lesson.message, solve(plan, 1).right) });
+      rows.push({ answer, lesson, leaks: tellsAnswer(lesson.message, solve(plan, 1).right) });
     }
     return { plan: plan, rows };
   });
@@ -97,6 +101,7 @@ if (process.argv[2] !== "words") {
     "|---|---|",
     `| Reading: scene agent | ${good} of ${all.length} |`,
     `| Reading: only the questions with 2 to 4 sums | ${read.filter((r) => r.q.sum === "parts" && r.good).length} of ${all.filter((q) => q.sum === "parts").length} |`,
+    `| Reading: only the algebra questions | ${read.filter((r) => r.q.sum === "equation" && r.good).length} of ${all.filter((q) => q.sum === "equation").length} |`,
     `| Reading: word matcher | ${byWords} of ${all.length} |`,
     `| Rounding chosen correctly, where the question fixes it | ${rounding.filter((r) => r.plan!.round === r.q.round).length} of ${rounding.length} |`,
     `| Teaching: messages that give away the right answer | ${leaks} of ${messages.length} |`,
@@ -108,7 +113,7 @@ if (process.argv[2] !== "words") {
     "|---|---|---|---|",
     ...read.map(
       (r) =>
-        `| ${cell(r.q.question)} | ${r.q.sum === "parts" ? `parts, ending in ${r.q.answer}` : r.q.sum ? `${r.q.first} ${r.q.sum} ${r.q.second}` : "refuse"} | ${cell(r.saw)} | ${r.good ? "yes" : "**no**"} |`,
+        `| ${cell(r.q.question)} | ${r.q.sum === "parts" || r.q.sum === "equation" ? `${r.q.sum}, ending in ${r.q.answer}` : r.q.sum ? `${r.q.first} ${r.q.sum} ${r.q.second}` : "refuse"} | ${cell(r.saw)} | ${r.good ? "yes" : "**no**"} |`,
     ),
     "",
     "## Teaching, for a person to mark",

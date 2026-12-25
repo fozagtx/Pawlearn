@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { readEquation, type Task } from "./equation";
 import { Plan } from "./plan";
 import { MOST_TRIES, type Progress } from "./progress";
 import { MOST_PARTS } from "./story";
@@ -15,7 +16,11 @@ export const SentPlan = Plan.extend({
   ...{ mover: short, thing: short, answerUnit: short, unit: short, hint: short, short, right: short, over: short },
 });
 
-export const SentTries = z.array(z.object({ answer: z.number().positive(), message: short.optional() })).max(MOST_TRIES);
+const SentEquation = z.strictObject({ question: SentPlan.shape.question, equation: short.refine((text) => readEquation(text) !== null) });
+export const SentTask: z.ZodType<Task> = z.union([SentPlan, SentEquation]);
+
+// An equation can have an answer below zero.
+export const SentTries = z.array(z.object({ answer: z.number(), message: short.optional() })).max(MOST_TRIES);
 
 const from = z.number().int().min(0).max(MOST_PARTS);
 const SentStory = z
@@ -40,5 +45,5 @@ export const SentProgress: z.ZodType<Progress> = z.object({
     .nullable(), // some letters and emoji count as two
   paws: count,
   solved: count,
-  open: z.object({ plan: SentPlan, tries: SentTries, story: SentStory.nullable() }).nullable(),
+  open: z.object({ plan: SentTask, tries: SentTries, story: SentStory.nullable() }).nullable(),
 });

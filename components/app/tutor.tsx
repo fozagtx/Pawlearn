@@ -19,10 +19,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { EXAMPLES, isExample } from "@/lib/examples";
-import { readAnswer } from "@/lib/numbers";
+import { changeEquation, isEquation, isExact, read as readTask, readEquation, type Equation, type Task } from "@/lib/equation";
+import { exampleNamed } from "@/lib/examples";
+import { readAnswer, readAnyAnswer } from "@/lib/numbers";
 import { shrinkPhoto } from "@/lib/photo";
-import type { Plan } from "@/lib/plan";
 import type { Saved } from "@/lib/progress";
 import type { Story } from "@/lib/story";
 import { backupLesson, dogSays, LONGEST_QUESTION, reduce, SAY, START, type Lesson, type Try } from "@/lib/session";
@@ -33,21 +33,28 @@ import type { Example, Topic } from "@/lib/topics";
 import { practice, renumber } from "@/lib/tutor";
 
 const ABOVE_ZERO = "Type a number above zero.";
+const A_NUMBER = "Type a number.";
 const SLOW_READING = 5_000;
 /** How long the dog may still think once the scene has ended, before it uses its backup message. */
 const LONGEST_THINK = 8_000;
+
+/** What the boxes under the question hold: two numbers, or a whole equation. */
+const boxesOf = (task: Task | null) => {
+  const sum = task && !isEquation(task) ? task : null;
+  return { first: String(sum?.first ?? ""), second: String(sum?.second ?? ""), equation: task && isEquation(task) ? task.equation : "" };
+};
 
 const hasMouse = () => window.matchMedia("(pointer: fine)").matches;
 const show = (el: Element | null, block: ScrollLogicalPosition) => el?.scrollIntoView({ block, behavior: prefersReducedMotion() ? "auto" : "smooth" });
 
 export function Tutor() {
   const id = useId();
-  const example = useSearchParams().get("example");
-  const [s, dispatch] = useReducer(reduce, START, (start) => (isExample(example) ? reduce(start, { type: "load", plan: EXAMPLES[example] }) : start));
+  const example = exampleNamed(useSearchParams().get("example"));
+  const [s, dispatch] = useReducer(reduce, START, (start) => (example ? reduce(start, { type: "load", plan: example }) : start));
 
   const [question, setQuestion] = useState("");
   const [photo, setPhoto] = useState<{ file: File; url: string } | null>(null);
-  const [numbers, setNumbers] = useState({ first: String(s.plan?.first ?? ""), second: String(s.plan?.second ?? "") });
+  const [numbers, setNumbers] = useState(() => boxesOf(s.plan));
   const [numberProblem, setNumberProblem] = useState("");
   const [typed, setTyped] = useState("");
   const [answerProblem, setAnswerProblem] = useState("");
@@ -68,6 +75,7 @@ export function Tutor() {
   const progress = useProgress(s, restore, startOver);
 
   const { step, plan, story } = s;
+  const letter = plan && isEquation(plan) ? readTask(plan).letter : null;
   const watching = step === "watch";
   const solved = step === "nextPart" || step === "practice" || step === "done";
   // Asked once, before the first answer. Skipping it, or just typing a question, is fine.
@@ -130,9 +138,9 @@ export function Tutor() {
     [],
   );
 
-  function fillBoxes(next: Plan) {
+  function fillBoxes(next: Task) {
     teaching.current?.abort();
-    setNumbers({ first: String(next.first), second: String(next.second) });
+    setNumbers(boxesOf(next));
     setNumberProblem("");
     setTyped("");
     setAnswerProblem("");
@@ -196,7 +204,7 @@ export function Tutor() {
 
       if (form.has("photo") || form.has("text")) {
         const reply = await fetch("/api/scene", { method: "POST", body: form, signal: controller.signal });
-        const result: { plan?: Plan; story?: Story; notice?: string } = await reply.json();
+        const result: { plan?: Task; story?: Story; notice?: string } = await reply.json();
         if (controller.signal.aborted) return;
         const made = result.story ?? result.plan;
         if (made) {
@@ -219,6 +227,7 @@ export function Tutor() {
   /** Uses the two numbers once the student leaves a box, so a half-typed number never changes the scene. */
   function fixNumbers() {
     if (!plan) return;
+    if (isEquation(plan)) return fixEquation(plan);
     const first = readAnswer(numbers.first);
     const second = readAnswer(numbers.second);
     if (first === null || second === null) return setNumberProblem(ABOVE_ZERO);
@@ -232,7 +241,18 @@ export function Tutor() {
     dispatch({ type: "renumber", plan: changed ? changed.parts[changed.at].plan : renumber(plan, first, second), story: changed });
   }
 
-  async function teach(about: Plan, tries: Try[]) {
+  function fixEquation(task: Equation) {
+    const solved = readEquation(numbers.equation);
+    if (!solved) return setNumberProblem("I need one letter and one = sign, like 2x + 3 = 11.");
+    setNumberProblem("");
+    setNumbers({ ...numbers, equation: solved.text });
+    if (solved.text === task.equation) return;
+    teaching.current?.abort();
+    setAnswerProblem("");
+    dispatch({ type: "renumber", plan: changeEquation(task, solved), story: null });
+  }
+
+  async function teach(about: Task, tries: Try[]) {
     const controller = new AbortController();
     teaching.current = controller;
     let lesson: Lesson = backupLesson(about, tries[tries.length - 1].answer);
@@ -249,9 +269,9 @@ export function Tutor() {
     if (!plan || solved) return;
     if (watching) return setSkippedRun(s.run);
     if (numberProblem) return;
-    const answer = readAnswer(typed);
+    const answer = letter ? readAnyAnswer(typed) : readAnswer(typed);
     if (answer === null) {
-      setAnswerProblem(ABOVE_ZERO);
+      setAnswerProblem(letter ? A_NUMBER : ABOVE_ZERO);
       answerBox.current?.focus();
       return;
     }
@@ -266,7 +286,7 @@ export function Tutor() {
     teaching.current?.abort();
     const isRight = solve(plan, answer).result === "right";
     // With several parts, practice is the last one that went wrong.
-    const slip = s.tries.length > 0 ? plan : (story?.slip ?? null);
+    const slip: Task | null = s.tries.length > 0 ? plan : (story?.slip ?? null);
     dispatch({ type: "go", answer, next: isRight && isLastPart(story) && slip ? practice(slip) : null });
     if (!isRight) void teach(plan, [...s.tries, { answer }]);
   }
@@ -345,9 +365,25 @@ export function Tutor() {
                       }
                     }}
                   >
-                    <legend className="text-sm text-muted">The numbers I read. Fix one if it’s wrong.</legend>
+                    <legend className="text-sm text-muted">{letter ? "The equation I read. Fix it if it’s wrong." : "The numbers I read. Fix one if it’s wrong."}</legend>
                     <div className="mt-2 flex gap-2">
-                      {(["first", "second"] as const).map((name) => (
+                      {letter && (
+                        <Input
+                          aria-label="Equation"
+                          aria-invalid={!!numberProblem}
+                          aria-describedby={`${id}-numbers`}
+                          autoComplete="off"
+                          autoCapitalize="none"
+                          spellCheck={false}
+                          maxLength={60}
+                          value={numbers.equation}
+                          readOnly={watching || solved}
+                          onChange={(e) => setNumbers({ ...numbers, equation: e.target.value })}
+                          onBlur={fixNumbers}
+                          className="w-44 font-display text-lg sm:w-64 tabular-nums read-only:bg-tile"
+                        />
+                      )}
+                      {(letter ? [] : (["first", "second"] as const)).map((name) => (
                         <Input
                           key={name}
                           aria-label={name === "first" ? "First number" : "Second number"}
@@ -401,8 +437,26 @@ export function Tutor() {
                     go();
                   }}
                 >
-                  <Label htmlFor={id}>Your answer</Label>
+                  <Label htmlFor={id}>{letter ? `Your answer for ${letter}` : "Your answer"}</Label>
                   <div className="mt-2 flex gap-2">
+                    {letter && (
+                      // The number pad on an iPhone has no minus sign.
+                      <Button
+                        type="button"
+                        variant="neutral"
+                        size="lg"
+                        aria-label="Plus or minus"
+                        disabled={watching || solved}
+                        onClick={() => {
+                          setTyped(/^\s*[-−]/.test(typed) ? typed.replace(/^\s*[-−]/, "") : `−${typed}`);
+                          setAnswerProblem("");
+                          answerBox.current?.focus();
+                        }}
+                        className="w-14 shrink-0 px-0 text-xl"
+                      >
+                        ±
+                      </Button>
+                    )}
                     <div className="relative min-w-0 flex-1">
                       <Input
                         id={id}
@@ -415,21 +469,22 @@ export function Tutor() {
                         readOnly={watching || solved}
                         aria-invalid={!!answerProblem}
                         aria-describedby={`${id}-problem`}
-                        onFocus={(e) => e.currentTarget.select()}
+                        onFocus={(e) => !letter && e.currentTarget.select()}
                         onChange={(e) => {
                           setTyped(e.target.value);
                           setAnswerProblem("");
                         }}
-                        className="h-14 border-2 pr-32 font-display text-2xl tabular-nums"
+                        className={`h-14 border-2 font-display text-2xl tabular-nums ${letter ? "" : "pr-32"}`}
                       />
                       <span className="pointer-events-none absolute inset-y-0 right-4 flex max-w-28 items-center text-[15px] text-muted">
-                        <span className="truncate">{plan.answerUnit}</span>
+                        <span className="truncate">{isEquation(plan) ? "" : plan.answerUnit}</span>
                       </span>
                     </div>
                     <Button type="submit" size="lg" disabled={solved} className="min-w-24">
                       {watching ? "Skip" : "Go"}
                     </Button>
                   </div>
+                  {isEquation(plan) && !isExact(plan) && <p className="mt-2 text-sm text-muted">Round your answer to 2 decimal places.</p>}
                   <p id={`${id}-problem`} role="alert" className="mt-2 text-[15px] text-red empty:hidden">
                     {answerProblem}
                   </p>

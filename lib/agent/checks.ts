@@ -1,3 +1,4 @@
+import { equationsIn, isEquation, tellsAnswer, type Solved, type Task } from "../equation";
 import { numbersFor, numbersIn, says } from "../numbers";
 import type { Plan } from "../plan";
 import { solve, work } from "../solve";
@@ -93,13 +94,27 @@ export function checkAllUsed(question: string, plans: Plan[]): string[] {
   );
 }
 
+/** “Eat a third and give away 2. How many are left?” is easy to misread as taking the 2 from the third, not from the whole. */
+export function checkWhole(question: string, parts: Part[]): string[] {
+  const last = parts[parts.length - 1];
+  const from = parts[last.firstFrom - 1];
+  const asksLeft = /\b(left|remain|remains|remaining)\b[^.?!]*\?/i.test(question);
+  if (!asksLeft || last.plan.sum !== "subtract") return [];
+  const twice = parts.slice(0, -1).some((p) => p.plan.sum === "subtract" && !p.firstFrom && !last.firstFrom && p.plan.first === last.plan.first);
+  if (twice) return [`Two parts subtract from ${last.plan.first}. Add up everything that is taken away first, then subtract once.`];
+  if (from?.plan.sum !== "divide" || from.firstFrom) return [];
+  return [
+    `Look again at what is left. The last part starts from ${last.plan.first}, not from the whole ${from.plan.first}. If things are taken from the whole ${from.plan.first}, add up everything taken first, then subtract that from ${from.plan.first}. If not, send the same thing again.`,
+  ];
+}
+
 const NAMES_THE_SUM = /\d\s*([+−×÷*]|-(?=\s*\d)|plus|minus|times|(divided|multiplied) by)\s*\d|\b(adding|add|subtract|subtracting|multiply|multiplying|divide) \d/i;
 
 /** What could be better in a part. The agent gets to fix these, but they don't stop a scene whose maths is right. */
 export function checkPartStyle(question: string, { plan }: Part): string[] {
   const problems = checkUnit(plan);
   if (!plan.question.includes("?")) problems.push("question must end by asking something, with a question mark.");
-  if (NAMES_THE_SUM.test(plan.question) && !NAMES_THE_SUM.test(question)) problems.push("The question names the sum. Tell it as a story, so the student chooses the sum.");
+  if (NAMES_THE_SUM.test(plan.question) && !NAMES_THE_SUM.test(question) && !question.includes("=")) problems.push("The question names the sum. Tell it as a story, so the student chooses the sum.");
   for (const n of new Set([plan.first, plan.second])) {
     if (!numbersIn(plan.question).includes(n)) problems.push(`Write the number ${n} in this part's question.`);
   }
@@ -136,11 +151,37 @@ export function checkStory(question: string, parts: Part[]): string[] {
   return [...new Set(problems)];
 }
 
+/** What is wrong with an equation the agent read. An empty list means it passes. */
+export function checkEquation(question: string, solved: Solved | null): string[] {
+  if (!solved) {
+    return [
+      "The equation needs exactly one = sign and one letter, without powers, and one answer, such as 3n + 5 = 20. If the question can't be written like that, call cannotDraw.",
+    ];
+  }
+  const numbers = numbersIn(solved.text);
+  const written = equationsIn(question);
+  if (written.length > 1) return ["The question has more than one equation. Call cannotDraw."];
+  if (written.length === 1) {
+    const [{ raw, solved: asked }] = written;
+    if (asked.text !== solved.text) return [`The question says ${asked.text}. Copy that equation.`];
+    const rest = question.replace(raw, " ").replace(/^\s*[(]?\w{1,3}[.)]\s/, " ");
+    return /\d/.test(rest) ? [`The question asks for more than ${solved.letter}. Use makeParts, or call cannotDraw.`] : [];
+  }
+  const given = numbersFor(question);
+  const problems = numbers.filter((n) => n !== 1 && !given.includes(n)).map((n) => `The number ${n} is not in the question.`);
+  if (!/\bnumbers?\b|\bequation\b|=|(?<![\p{L}’'])[b-hj-z](?![\p{L}’'])/iu.test(question))
+    problems.push("This question has no letter or unknown number. Use makeScene or makeParts.");
+  for (const n of new Set(numbersIn(question))) {
+    if (n !== 1 && !numbers.includes(n)) problems.push(`The question says ${n}, but the equation doesn't use it.`);
+  }
+  return problems;
+}
+
 // "One too many" or "take away 1" gives the answer to a student who is one away.
 const SAYS_WHICH_WAY =
   /\b(1|one)\b[^.!?]*\b(less|more|fewer|extra|over|under|below|above|too)\b|\b(too|bigger|smaller|higher|lower|over|under)\b[^.!?]*\b(1|one)\b|\b(add|adding|take|taking|remove|removing|subtract|subtracting)\b[^.!?]*\b(1|one)\b/i;
 
-export type Asked = { plan: Plan; answer: number; earlier: string[] };
+export type Asked = { plan: Task; answer: number; earlier: string[] };
 
 /** What is wrong with a tutor message about the student's latest answer. An empty list means it passes. */
 export function checkMessage(message: string, { plan, answer: typed, earlier }: Asked, smaller?: Smaller): string[] {
@@ -150,13 +191,16 @@ export function checkMessage(message: string, { plan, answer: typed, earlier }: 
 
   if (words === 0) return ["The message is empty."];
   if (words > 25) problems.push(`The message has ${words} words. Use 25 or fewer.`);
-  if (says(message, right)) problems.push(`This gives away the right answer, ${right}.`);
+  if (tellsAnswer(message, right)) problems.push(`This gives away the right answer, ${right}.`);
   if (earlier.some((old) => plain(old) === plain(message))) problems.push("The student has already seen this message. Say something new.");
   if (/https?:|www\.|\b[a-z0-9-]+\.(com|org|net|io|app|dev|co|uk|ai|me)\b/i.test(message)) problems.push("Leave out the web address.");
 
   if (!smaller && Math.abs(typed - right) === 1 && SAYS_WHICH_WAY.test(message)) {
     problems.push("The student is one away, so this gives away the right answer. Don't say if it is too big or too small.");
   }
+
+  if (typed < right && /\btoo (big|high|large)\b/i.test(message)) problems.push("The student's answer is too small, not too big.");
+  if (typed > right && /\btoo (small|low)\b/i.test(message)) problems.push("The student's answer is too big, not too small.");
 
   if (smaller) {
     const { sum, first, second } = smaller;
@@ -165,7 +209,7 @@ export function checkMessage(message: string, { plan, answer: typed, earlier }: 
       if (!says(message, n)) problems.push(`The number ${n} is not in the message.`);
     }
     if (numbersIn(message).some((n) => n !== first && n !== second && n !== 1)) problems.push(`Use only the two numbers of the smaller question, ${first} and ${second}.`);
-    if (sum === plan.sum && first === plan.first && second === plan.second) problems.push("This is the real question again. Ask an easier one.");
+    if (!isEquation(plan) && sum === plan.sum && first === plan.first && second === plan.second) problems.push("This is the real question again. Ask an easier one.");
     if (Math.abs(work(sum, first, second) - answer) > 1e-9) problems.push("The smaller question needs an exact answer. Choose easier numbers.");
     if (!(first > 0 && second > 0 && answer > 0)) problems.push("The smaller question needs numbers and an answer above zero.");
     if (answer === right) problems.push("The smaller question has the same answer as the real one. Use a different step.");
