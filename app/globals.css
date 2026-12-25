@@ -2,6 +2,8 @@
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
+/* A phone on its side. */
+@custom-variant short (@media (max-height: 500px) and (orientation: landscape));
 
 @theme inline {
   --color-background: var(--background);
@@ -157,6 +159,18 @@ h1, h2, h3 { font-family: var(--font-funnel); letter-spacing: -0.03em; text-wrap
   filter: drop-shadow(0 0 0 #fff) drop-shadow(0 10px 18px rgb(90 60 0 / 0.3));
 }
 
+/* No pause or zoom when a button is tapped twice. */
+button, a, input, textarea, label { touch-action: manipulation; }
+
+/* The scene shakes its head when the answer is wrong. */
+.oops { animation: oops 0.45s ease-in-out; }
+
+@keyframes oops {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-7px); }
+  40%, 80% { transform: translateX(7px); }
+}
+
 ::selection { background: #FFC81E; color: #111110; }
 
 /* The dog moves its head when it thinks and wags its tail when it is happy. */
@@ -171,5 +185,5 @@ h1, h2, h3 { font-family: var(--font-funnel); letter-spacing: -0.03em; text-wrap
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dog-happy .dog-tail { animation: none; }
+  .dog-happy .dog-tail, .oops { animation: none; }
 }

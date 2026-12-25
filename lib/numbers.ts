@@ -4,7 +4,11 @@ const ALONE: Record<string, number> = { dozen: 12, half: 0.5 };
 
 /** Every number in a text, written as digits or as words: "1,200", "6s", "forty-five", "two hundred and six". */
 export function numbersIn(text: string): number[] {
-  const tokens = text.toLowerCase().replace(/(?<=\d),(?=\d{3}(?!\d))/g, "").match(/\d*\.?\d+|[a-z]+/g) ?? [];
+  const tokens =
+    text
+      .toLowerCase()
+      .replace(/(?<=\d),(?=\d{3}(?!\d))/g, "")
+      .match(/\d*\.?\d+|[a-z]+/g) ?? [];
   const found: number[] = [];
   let total = 0; // the thousands read so far
   let part: number | null = null; // the number being read
@@ -50,11 +54,44 @@ export function numbersIn(text: string): number[] {
   return found;
 }
 
+const word = (pattern: string) => new RegExp(`(?<![a-z])(${pattern})(?![a-z])`, "i");
+
+/** Numbers a question can count on without saying them, such as 7 days in a week. */
+const KNOWN: [RegExp, number[]][] = [
+  [/%/, [100]],
+  [word("per ?cent|percentage"), [100]],
+  [word("weeks?|weekly"), [7]],
+  [word("days?|daily"), [24]],
+  [word("hours?|hourly|minutes?|mins?"), [60]],
+  [word("years?|yearly"), [12, 52, 365]],
+  [word("half|halves|halved|doubles?|doubled|twice|pairs?"), [2]],
+  [word("triples?|tripled|thirds?|triangles?|triangular"), [3]],
+  [word("quarters?|squares?"), [4]],
+  [word("fifths?"), [5]],
+  [word("sixths?"), [6]],
+  [word("sevenths?"), [7]],
+  [word("eighths?"), [8]],
+  [word("ninths?"), [9]],
+  [word("tenths?"), [10]],
+  [word("mean|averages?"), [2, 3, 4, 5]],
+  [word("perimeter|rectangles?|rectangular|around|wide|width"), [2]],
+  [word("km|kilomet(re|er)s?|kg|kilograms?|kilos?|lit(re|er)s?|l|ml|millilit(re|er)s?"), [1000]],
+  [word("m|met(re|er)s?|cm|centimet(re|er)s?|pounds?|pence|p|dollars?|cents?|euros?"), [100]],
+  [/[£$€]/, [100]],
+  [word("mm|millimet(re|er)s?"), [10]],
+];
+
+/** Every number a sum may use: the ones in the question and the ones everyone knows. */
+export const numbersFor = (question: string) => [...numbersIn(question), ...KNOWN.flatMap(([pattern, numbers]) => (pattern.test(question) ? numbers : []))];
+
 export const says = (text: string, number: number) => numbersIn(text).includes(number);
 
 /** What the student typed, or null unless it is a plain number above zero. */
 export function readAnswer(text: string): number | null {
-  const clean = text.trim().replace(/(?<=\d),(?=\d{3}(?!\d))/g, "").replace(",", ".");
+  const clean = text
+    .trim()
+    .replace(/(?<=\d),(?=\d{3}(?!\d))/g, "")
+    .replace(",", ".");
   if (!/^(\d+\.?\d*|\.\d+)$/.test(clean)) return null;
   const n = Number(clean);
   return n > 0 && Number.isFinite(n) ? n : null;

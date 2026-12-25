@@ -4,10 +4,10 @@ import { useCallback, useEffect, useRef } from "react"
 
 import { FX_COLORS, ParticleEngine, pick, prefersReducedMotion, rand, type ParticleShape } from "./particles"
 
-type BurstKind = "celebrate" | "epic" | "check"
+type BurstKind = "celebrate" | "epic" | "check" | "party"
 
 const CONFIG: Record<
-  BurstKind,
+  Exclude<BurstKind, "party">,
   { count: number; speed: [number, number]; size: [number, number]; life: [number, number]; colors: readonly string[] }
 > = {
   check: {
@@ -33,6 +33,36 @@ const CONFIG: Record<
   },
 }
 
+const PARTY_COLORS = [FX_COLORS.yellow, FX_COLORS.gold, FX_COLORS.violet, FX_COLORS.green, "#5294FF", "#FF4D50"]
+
+/** Confetti from both bottom corners, strong enough to cross any screen. */
+function party(e: ParticleEngine) {
+  const { innerWidth: w, innerHeight: h } = window
+  const up = Math.sqrt(2 * 900 * h) * 1.15
+  const perSide = Math.round(Math.min(70, 40 + w / 25))
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < perSide; i++) {
+      e.add({
+        x: side < 0 ? 0 : w,
+        y: h + 10,
+        vx: -side * rand(0.15, 1.1) * Math.min(w * 1.1, 1100),
+        vy: -up * rand(0.55, 1.05),
+        gravity: 900,
+        drag: 0.4,
+        size: rand(5, 10),
+        endScale: 0.7,
+        rotation: rand(0, Math.PI * 2),
+        spin: rand(-10, 10),
+        color: pick(PARTY_COLORS),
+        shape: i % 5 === 0 ? "star" : "confetti",
+        life: rand(2.2, 3.4),
+        age: 0,
+        shimmer: false,
+      })
+    }
+  }
+}
+
 function centerOf(el: Element | DOMRect) {
   const r = el instanceof Element ? el.getBoundingClientRect() : el
   return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }
@@ -56,8 +86,9 @@ export function useBurst() {
 
   return useCallback((target: Element | DOMRect | null | undefined, kind: BurstKind = "celebrate") => {
     if (!target || prefersReducedMotion()) return
-    engine.current ??= new ParticleEngine(260, 70)
+    engine.current ??= new ParticleEngine(420, 70)
     const e = engine.current
+    if (kind === "party") return party(e)
     const cfg = CONFIG[kind]
     const { x, y, w } = centerOf(target)
     const isCheck = kind === "check"

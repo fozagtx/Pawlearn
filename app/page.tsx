@@ -18,7 +18,7 @@ import { EXAMPLES, type ExampleName } from "@/lib/examples";
 const steps: Card[] = [
   {
     name: "Type your answer",
-    description: "Bring any maths question that one sum can solve. Type it or take a photo.",
+    description: "Bring a maths question with up to four sums. Type it or take a photo.",
     image: <StepAnswer className="w-full" />,
     featured: true,
   },

@@ -7,18 +7,20 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { readAnswer } from "@/lib/numbers";
+import { playSound, readySound } from "@/lib/sound";
+import { cn } from "@/lib/utils";
 
-type Props = { ref?: Ref<HTMLElement>; mood: Mood; text: string; dots?: boolean; children?: React.ReactNode };
+type Props = { className?: string; ref?: Ref<HTMLElement>; mood: Mood; text: string; dots?: boolean; children?: React.ReactNode };
 
 /** The dog on a white card, with a bubble that holds what it says. */
-export function DogCard({ ref, mood, text, dots, children }: Props) {
+export function DogCard({ className, ref, mood, text, dots, children }: Props) {
   return (
-    <aside ref={ref} aria-label="Your tutor" className="scroll-m-4 rounded-[28px] border border-border bg-card p-4 sm:p-6 lg:sticky lg:top-4 lg:self-start">
-      <div className="flex items-center gap-5 lg:flex-col lg:items-stretch lg:gap-6">
-        <Dog mood={mood} className="w-24 shrink-0 sm:w-32 lg:order-last lg:mx-auto lg:w-56" />
-        <div className="relative min-w-0 flex-1 rounded-3xl bg-tile p-4 sm:p-5">
-          <span aria-hidden="true" className="absolute top-1/2 -left-1.5 size-4 -translate-y-1/2 rotate-45 bg-tile lg:top-auto lg:-bottom-1.5 lg:left-1/2 lg:-translate-x-1/2 lg:translate-y-0" />
-          <p role="status" className="relative font-display text-lg leading-snug font-semibold wrap-anywhere sm:text-xl lg:text-2xl">
+    <aside ref={ref} aria-label="Your tutor" className={cn("scroll-m-3 rounded-[28px] border border-border bg-card p-4 md:sticky md:top-4 md:self-start lg:p-6", className)}>
+      <div className="flex items-center gap-4 md:flex-col md:items-stretch md:gap-5 lg:gap-6">
+        <Dog mood={mood} className="w-20 shrink-0 min-[380px]:w-24 md:order-last md:mx-auto md:w-40 lg:w-56 short:w-24" />
+        <div className="relative min-w-0 flex-1 rounded-3xl bg-tile p-3.5 sm:p-4 lg:p-5">
+          <span aria-hidden="true" className="absolute top-1/2 -left-1.5 size-4 -translate-y-1/2 rotate-45 bg-tile md:top-auto md:-bottom-1.5 md:left-1/2 md:-translate-x-1/2 md:translate-y-0" />
+          <p role="status" className="relative font-display text-lg leading-snug font-semibold wrap-anywhere lg:text-2xl">
             {text}
           </p>
           {dots && (
@@ -30,7 +32,7 @@ export function DogCard({ ref, mood, text, dots, children }: Props) {
           )}
         </div>
       </div>
-      {children && <div className="mt-5">{children}</div>}
+      {children && <div className="mt-4 lg:mt-5">{children}</div>}
     </aside>
   );
 }
@@ -49,6 +51,8 @@ export function SmallerStep({ answer, unit, onRight }: { answer: number; unit: s
         const typed = readAnswer(text);
         if (typed === null) return setSaid("empty");
         const right = Math.abs(typed - answer) < 0.005;
+        readySound();
+        playSound(right ? "right" : "wrong");
         setSaid(right ? "right" : "wrong");
         if (right) onRight();
       }}

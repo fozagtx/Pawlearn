@@ -1,22 +1,12 @@
 import { z } from "zod";
 
 import { teach } from "@/lib/agent/tutor-agent";
-import { Plan } from "@/lib/plan";
-import { backupLesson, LONGEST_QUESTION } from "@/lib/session";
+import { SentPlan, SentTries } from "@/lib/sent";
+import { backupLesson } from "@/lib/session";
 
 export const maxDuration = 30;
 
-// The page sends this, but anyone can call it, so every text has a limit.
-const short = z.string().max(300);
-const Body = z.object({
-  plan: Plan.extend({
-    question: z.string().max(LONGEST_QUESTION * 2),
-    first: z.number().positive(),
-    second: z.number().positive(),
-    ...{ mover: short, thing: short, answerUnit: short, unit: short, hint: short, short, right: short, over: short },
-  }),
-  tries: z.array(z.object({ answer: z.number().positive(), message: short.optional() })).min(1).max(50),
-});
+const Body = z.object({ plan: SentPlan, tries: SentTries.min(1) });
 
 export async function POST(request: Request) {
   const body = Body.safeParse(await request.json().catch(() => null));

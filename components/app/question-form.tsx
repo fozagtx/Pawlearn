@@ -5,8 +5,8 @@ import { useId, useRef, type Ref } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { EXAMPLES, type ExampleName } from "@/lib/examples";
-import type { Plan } from "@/lib/plan";
+import { examplesOf, TOPIC_NAMES, type Example, type Topic } from "@/lib/topics";
+import { cn } from "@/lib/utils";
 
 type Props = {
   ref?: Ref<HTMLTextAreaElement>;
@@ -18,23 +18,26 @@ type Props = {
   reading: boolean;
   onRead: () => void;
   onCancel: () => void;
-  onExample: (plan: Plan) => void;
+  /** The chosen topic, or null for one example of each. */
+  topic: Topic | null;
+  onTopic: (topic: Topic | null) => void;
+  onExample: (example: Example) => void;
 };
 
-export function QuestionForm({ ref, text, onText, photo, onPhoto, reading, onRead, onCancel, onExample }: Props) {
+export function QuestionForm({ ref, text, onText, photo, onPhoto, reading, onRead, onCancel, topic, onTopic, onExample }: Props) {
   const id = useId();
   const file = useRef<HTMLInputElement>(null);
 
   return (
     <>
       <form
-        className="rounded-[28px] border border-border bg-card p-4 sm:p-7"
+        className="rounded-[28px] border border-border bg-card p-4 max-md:order-1 lg:p-7"
         onSubmit={(e) => {
           e.preventDefault();
           if (!reading) onRead();
         }}
       >
-        <h1 className="text-3xl leading-none font-semibold sm:text-4xl">
+        <h1 className="text-[28px] leading-none font-semibold sm:text-4xl">
           <label htmlFor={id}>Type your maths question</label>
         </h1>
         <textarea
@@ -52,7 +55,7 @@ export function QuestionForm({ ref, text, onText, photo, onPhoto, reading, onRea
           }}
           aria-describedby={`${id}-photo`}
           placeholder="45 eggs go into boxes of 6. How many boxes do you need?"
-          className="mt-5 block w-full resize-none rounded-base border border-outline bg-secondary-background px-4 py-3 text-lg text-foreground placeholder:text-foreground/50 focus-visible:ring-2 focus-visible:ring-black focus-visible:ring-offset-2 focus-visible:outline-hidden sm:text-xl"
+          className="mt-4 block w-full resize-none rounded-base border border-outline bg-secondary-background px-4 py-3 text-lg text-foreground placeholder:text-foreground/50 focus-visible:ring-2 focus-visible:ring-black focus-visible:ring-offset-2 focus-visible:outline-hidden sm:text-xl"
         />
         {photo && (
           <div className="mt-3 flex items-center gap-3">
@@ -94,27 +97,49 @@ export function QuestionForm({ ref, text, onText, photo, onPhoto, reading, onRea
               Start
             </Button>
           )}
-          <p id={`${id}-photo`} className="text-sm text-muted max-sm:basis-full sm:ml-2">
+          <p id={`${id}-photo`} className="text-sm text-muted">
             Keep names and faces out of photos.
           </p>
         </div>
       </form>
 
-      <ul aria-label="Examples" className="grid gap-2">
-        {(Object.keys(EXAMPLES) as ExampleName[]).map((name) => (
-          <li key={name}>
+      <section aria-labelledby={`${id}-topics`} className="min-w-0 max-md:order-3">
+        <h2 id={`${id}-topics`} className="mt-3 text-xl font-semibold sm:text-2xl">
+          Or pick a topic and try an example
+        </h2>
+        <div role="group" aria-label="Topics" className="mt-3 flex flex-wrap gap-2">
+          {[null, ...TOPIC_NAMES].map((name) => (
             <button
+              key={name ?? "mix"}
               type="button"
+              aria-pressed={topic === name}
               disabled={reading}
-              onClick={() => onExample(EXAMPLES[name])}
-              className="flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-base border border-border bg-card px-4 py-3 text-left text-[15px] leading-snug hover:bg-tile focus-visible:ring-2 focus-visible:ring-black focus-visible:ring-offset-2 focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-50"
+              onClick={() => onTopic(name)}
+              className={cn(
+                "min-h-11 cursor-pointer rounded-full border px-4 text-[15px] font-medium focus-visible:ring-2 focus-visible:ring-black focus-visible:ring-offset-2 focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-50",
+                topic === name ? "border-ink bg-ink text-white" : "border-border bg-card hover:bg-tile",
+              )}
             >
-              <Badge className="border-transparent bg-main text-ink">Example</Badge>
-              {EXAMPLES[name].question}
+              {name ?? "A mix"}
             </button>
-          </li>
-        ))}
-      </ul>
+          ))}
+        </div>
+        <ul aria-label="Examples" className="mt-3 grid gap-2">
+          {examplesOf(topic).map(({ level, example }) => (
+            <li key={example.question}>
+              <button
+                type="button"
+                disabled={reading}
+                onClick={() => onExample(example)}
+                className="flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-base border border-border bg-card px-4 py-3 text-left text-[15px] leading-snug hover:bg-tile focus-visible:ring-2 focus-visible:ring-black focus-visible:ring-offset-2 focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-50"
+              >
+                <Badge className="w-18 shrink-0 justify-center border-transparent bg-main text-ink">{level}</Badge>
+                {example.question}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
     </>
   );
 }
