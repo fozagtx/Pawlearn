@@ -57,11 +57,14 @@ There is no login and no database. Questions and photos go to SERV and the model
 
 | Test | Score |
 |---|---|
+| Reading, scene agent | 30 of 30 |
 | Reading, word matcher | 24 of 30 |
-| Reading, scene agent | Not run yet |
-| Teaching, messages that give away the answer | Not run yet |
-| Scenes that suit the question | Not marked yet |
+| Teaching, messages that give away the right answer | 0 of 60 |
+| Teaching, messages that a person says help | Not marked yet |
+| Scenes that a person says suit the question | Not marked yet |
 | Five people using the app | Not done yet |
+
+Run on 25 December 2026. Every question, message and scene is in [eval/results.md](eval/results.md), with an empty column for a person to mark. A computer checked the 60 messages for the right answer as digits or as a word.
 
 The word matcher is the simple rival to the scene agent. It picks the sum from keywords and gives up unless the question has exactly two numbers.
 

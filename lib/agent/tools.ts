@@ -4,7 +4,7 @@ import { z } from "zod";
 import { Plan } from "../plan";
 import { work } from "../solve";
 import type { Lesson } from "../session";
-import { checkMessage, checkPlan, type Smaller } from "./checks";
+import { checkMessage, checkPlan, type Asked, type Smaller } from "./checks";
 
 /** Holds the first thing an agent makes that passes its checks. The loop stops as soon as it is filled. */
 export type Box<T> = { value?: T };
@@ -27,7 +27,9 @@ export function sceneTools(box: Box<SceneResult>, typed?: string) {
       description: "Build the scene from a plan. Returns the problems to fix, if there are any.",
       inputSchema: Plan,
       execute: async (made) => {
-        const plan = typed ? { ...made, question: typed } : made;
+        const plan = { ...made, question: typed ?? made.question };
+        // In these sums the total is the answer, so it is always counted in the same thing.
+        if (plan.sum === "add" || plan.sum === "multiply") plan.unit = plan.answerUnit;
         return reply(box, checkPlan(plan), { plan });
       },
     }),
@@ -39,9 +41,9 @@ export function sceneTools(box: Box<SceneResult>, typed?: string) {
   };
 }
 
-export function tutorTools(box: Box<Lesson>, right: number, earlier: string[]) {
+export function tutorTools(box: Box<Lesson>, asked: Asked) {
   const message = z.string().describe("What the dog says to the student. 25 words or fewer.");
-  const check = (text: string, smaller?: Smaller) => checkMessage(text, right, earlier, smaller);
+  const check = (text: string, smaller?: Smaller) => checkMessage(text, asked, smaller);
 
   return {
     hint: tool({

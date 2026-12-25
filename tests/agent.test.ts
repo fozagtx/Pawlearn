@@ -1,7 +1,7 @@
 import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { checkMessage, checkPlan } from "@/lib/agent/checks";
+import { checkMessage, checkPlan, type Smaller } from "@/lib/agent/checks";
 import { buildScene } from "@/lib/agent/scene-agent";
 import { teach } from "@/lib/agent/tutor-agent";
 import type { Plan } from "@/lib/plan";
@@ -129,6 +129,7 @@ describe("checks on a plan", () => {
     ["no gap", { over: "Too many boxes." }, "no {gap}"],
     ["a digit in a sentence", { right: "All 45 eggs fit." }, "right sentence has a number"],
     ["a word number in a sentence", { short: "{gap} eggs miss the six boxes." }, "short sentence has a number"],
+    ["a gap that counts boxes", { short: "Not enough boxes. Add {gap} more." }, "{gap} counts eggs, not boxes"],
     ["the answer in the hint", { hint: "Try eight boxes." }, "gives away"],
   ])("%s", (_, change, problem) => expect(checkPlan({ ...eggs, ...change }).join(" ")).toContain(problem));
 
@@ -138,19 +139,28 @@ describe("checks on a plan", () => {
 });
 
 describe("checks on a message", () => {
+  const asked = (answer = 7) => ({ plan: eggs, answer, earlier: ["Count again!"] });
+
   test.each([
     ["too long", "word ".repeat(26), "26 words"],
     ["the answer as a digit", "Try 8 boxes.", "gives away"],
     ["the answer as a word", "Try eight boxes.", "gives away"],
     ["a repeat", "count  again", "already seen"],
     ["a web address", "Look at example.com for help.", "web address"],
-  ])("%s", (_, message, problem) => expect(checkMessage(message, 8, ["Count again!"]).join(" ")).toContain(problem));
+    ["one away and which way", "So close! You are just one too few.", "one away"],
+    ["one away and what to do", "Try taking away 1 from your answer.", "one away"],
+  ])("%s", (_, message, problem) => expect(checkMessage(message, asked()).join(" ")).toContain(problem));
 
-  test("80 doesn't give away 8", () => expect(checkMessage("Is 80 sensible?", 8, [])).toEqual([]));
+  test("80 doesn't give away 8", () => expect(checkMessage("Is 80 sensible?", asked())).toEqual([]));
+  test("saying one away without a direction is fine", () => expect(checkMessage("You are only one away. What happens to the last eggs?", asked())).toEqual([]));
 
-  test("a smaller step names both numbers and has a different answer", () => {
-    expect(checkMessage("How many eggs fit in 7 boxes?", 8, [], { sum: "multiply", first: 7, second: 6 }).join(" ")).toContain("6 is not in the message");
-    expect(checkMessage("What is 4 times 2?", 8, [], { sum: "multiply", first: 4, second: 2 }).join(" ")).toContain("same answer");
-    expect(checkMessage("What is 7 times 6?", 8, [], { sum: "multiply", first: 7, second: 6 })).toEqual([]);
-  });
+  test.each<[string, string, Smaller, string]>([
+    ["a missing number", "How many eggs fit in 7 boxes?", { sum: "multiply", first: 7, second: 6 }, "6 is not in the message"],
+    ["the same answer", "What is 4 times 2?", { sum: "multiply", first: 4, second: 2 }, "same answer"],
+    ["the real question again", "What is 45 divided by 6?", { sum: "divide", first: 45, second: 6 }, "real question again"],
+    ["an answer that isn't exact", "What is 40 divided by 6?", { sum: "divide", first: 40, second: 6 }, "exact answer"],
+    ["a third number", "45 eggs. What is 5 times 6?", { sum: "multiply", first: 5, second: 6 }, "only the two numbers"],
+  ])("a smaller step with %s", (_, message, smaller, problem) => expect(checkMessage(message, asked(), smaller).join(" ")).toContain(problem));
+
+  test("a good smaller step", () => expect(checkMessage("What is 7 times 6?", asked(), { sum: "multiply", first: 7, second: 6 })).toEqual([]));
 });

@@ -4,6 +4,8 @@ import { solve, work } from "../solve";
 
 export type Smaller = { sum: Plan["sum"]; first: number; second: number };
 
+const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
 const graphemes = new Intl.Segmenter("en", { granularity: "grapheme" });
 
 function isOneEmoji(text: string) {
@@ -41,14 +43,30 @@ export function checkPlan(plan: Plan): string[] {
     if (/\d/.test(plan[name]) || numbersIn(plan[name]).some((n) => n !== 1)) problems.push(`The ${name} sentence has a number in it.`);
   }
 
+  // The gap in a divide question counts eggs, not boxes, so a sentence such as "add {gap} boxes" would be false.
+  if (sum === "divide" && plain(plan.unit) !== plain(plan.answerUnit)) {
+    const stem = plain(plan.unit).split(" ")[0].replace(/s$/, "");
+    for (const name of ["short", "over"] as const) {
+      const after = plain(plan[name].split("{gap}")[1] ?? "").split(" ").slice(0, 3);
+      if (plan[name].includes("{gap}") && !after.some((word) => word.startsWith(stem))) {
+        problems.push(`In the ${name} sentence, {gap} counts ${plan.unit}, not ${plan.answerUnit}. Write "{gap} ${plan.unit}" and say what happens to them.`);
+      }
+    }
+  }
+
   if (problems.length === 0 && says(plan.hint, solve(plan, 1).right)) problems.push("The hint gives away the right answer.");
   return problems;
 }
 
-const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+// "One too many" or "take away 1" gives the answer to a student who is one away.
+const SAYS_WHICH_WAY =
+  /\b(1|one)\b[^.!?]*\b(less|more|fewer|extra|over|under|below|above|too)\b|\b(too|bigger|smaller|higher|lower|over|under)\b[^.!?]*\b(1|one)\b|\b(add|adding|take|taking|remove|removing|subtract|subtracting)\b[^.!?]*\b(1|one)\b/i;
 
-/** What is wrong with a tutor message. An empty list means it passes. */
-export function checkMessage(message: string, right: number, earlier: string[], smaller?: Smaller): string[] {
+export type Asked = { plan: Plan; answer: number; earlier: string[] };
+
+/** What is wrong with a tutor message about the student's latest answer. An empty list means it passes. */
+export function checkMessage(message: string, { plan, answer: typed, earlier }: Asked, smaller?: Smaller): string[] {
+  const { right } = solve(plan, 1);
   const problems: string[] = [];
   const words = message.trim().split(/\s+/).filter(Boolean).length;
 
@@ -58,12 +76,19 @@ export function checkMessage(message: string, right: number, earlier: string[], 
   if (earlier.some((old) => plain(old) === plain(message))) problems.push("The student has already seen this message. Say something new.");
   if (/https?:|www\.|\b[a-z0-9-]+\.(com|org|net|io|app|dev|co|uk|ai|me)\b/i.test(message)) problems.push("Leave out the web address.");
 
+  if (!smaller && Math.abs(typed - right) === 1 && SAYS_WHICH_WAY.test(message)) {
+    problems.push("The student is one away, so this gives away the right answer. Don't say if it is too big or too small.");
+  }
+
   if (smaller) {
     const { sum, first, second } = smaller;
     const answer = Math.round(work(sum, first, second) * 100) / 100;
     for (const n of new Set([first, second])) {
       if (!says(message, n)) problems.push(`The number ${n} is not in the message.`);
     }
+    if (numbersIn(message).some((n) => n !== first && n !== second && n !== 1)) problems.push(`Use only the two numbers of the smaller question, ${first} and ${second}.`);
+    if (sum === plan.sum && first === plan.first && second === plan.second) problems.push("This is the real question again. Ask an easier one.");
+    if (Math.abs(work(sum, first, second) - answer) > 1e-9) problems.push("The smaller question needs an exact answer. Choose easier numbers.");
     if (!(first > 0 && second > 0 && answer > 0)) problems.push("The smaller question needs numbers and an answer above zero.");
     if (answer === right) problems.push("The smaller question has the same answer as the real one. Use a different step.");
     else if (says(message, answer) && answer !== first && answer !== second) problems.push("The message gives away the answer to the smaller question.");

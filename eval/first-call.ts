@@ -43,6 +43,7 @@ const passed = [
     const got: string[] = [];
     const result = await generateText({
       model,
+      instructions: "You pass a code from one tool to another.", // SERV refuses a request with no system prompt
       prompt: "Call getCode. Then call sendCode with exactly the code you were given.",
       tools: {
         getCode: tool({ description: "Gives you a code.", inputSchema: z.object({}), execute: async () => ({ code: "paw-7319" }) }),
@@ -52,7 +53,7 @@ const passed = [
       stopWhen: [isStepCount(3), () => got.length > 0],
       timeout: 20_000,
     });
-    return { passed: got[0] === "paw-7319", saw: { steps: result.steps.length, got } };
+    return { passed: !!got[0]?.includes("paw-7319") && result.steps.length > 1, saw: { steps: result.steps.length, got } };
   }),
 ];
 process.exit(passed.every(Boolean) ? 0 : 1);

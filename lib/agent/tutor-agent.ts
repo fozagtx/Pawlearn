@@ -29,13 +29,13 @@ function brief(plan: Plan, tries: Try[]) {
 /** Loop 2. Always returns something for the dog to say: the backup message if the agent fails 3 times or can't be reached. */
 export async function teach(plan: Plan, tries: Try[], options: { model?: LanguageModel; signal?: AbortSignal } = {}): Promise<Lesson> {
   const box: Box<Lesson> = {};
-  const { right } = solve(plan, 1);
+  const { answer } = tries[tries.length - 1];
   const earlier = tries.map((t) => t.message).filter((m) => m !== undefined);
 
   const agent = new ToolLoopAgent({
     model: options.model ?? serv,
     instructions: TUTOR_INSTRUCTIONS,
-    tools: tutorTools(box, right, earlier),
+    tools: tutorTools(box, { plan, answer, earlier }),
     // The same mistake twice always brings a smaller question.
     activeTools: sameMistakeAgain(plan, tries) ? ["smallerStep"] : undefined,
     toolChoice: "required",
@@ -47,5 +47,5 @@ export async function teach(plan: Plan, tries: Try[], options: { model?: Languag
   } catch (error) {
     if (!options.signal?.aborted) console.error("The tutor agent failed, so the backup message is used.", error);
   }
-  return box.value ?? backupLesson(plan, tries[tries.length - 1].answer);
+  return box.value ?? backupLesson(plan, answer);
 }
