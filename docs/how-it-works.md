@@ -41,7 +41,16 @@ Anyone who has a student's code can open their progress.
 
 ## How it is scored
 
-`npm run eval` runs 78 questions and writes [the results](../eval/results.md).
+`npm run eval` runs 78 questions with known answers and writes [the results](../eval/results.md).
+
+| Kind | Questions | Example |
+| --- | --- | --- |
+| One sum | 21 | A box holds 24 pencils. How many pencils are in 6 boxes? |
+| 2 to 4 sums | 35 | There are 5 boxes of 12 eggs. 8 eggs break. How many are left? |
+| Algebra | 14 | Solve 2x + 3 = 11 |
+| Can't be answered, so it should say no | 8 | A box holds 12 pencils. How many boxes are there? |
+
+For each one it can draw, it also types three wrong answers and checks that the dog doesn't give the answer away.
 
 | Test on 25 December 2026 | Score |
 | --- | --- |
@@ -51,6 +60,6 @@ Anyone who has a student's code can open their progress.
 | A simple keyword matcher on the same 78 | 23 of 78 |
 | Dog messages that give away the answer | 0 of 339 |
 
-These scores are from the model used before, Gemini 3.5 Flash Lite. Qwen4 35B has not been scored yet.
+These scores are from the AI used before, Gemini 3.5 Flash Lite. The current one, Qwen4 35B, has done 9 of the 78 so far and read all 9 correctly.
 
 Code read 6 of the 78, because they are typed equations. The AI read the rest. The instructions were improved with most of these questions, so new ones can score lower. Before algebra was added, the AI read 9 of 10 questions it had not seen before and refused 1.

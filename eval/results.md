@@ -1,6 +1,6 @@
 # Results
 
-Run on 2026-12-25.
+Run on 2026-12-25 with gemini-3.5-flash-lite, the model used before Adaption.
 
 | Test | Score |
 |---|---|
