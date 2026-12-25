@@ -5,6 +5,7 @@ export type Query = (sql: string, values?: unknown[]) => Promise<{ rows: unknown
 
 const TABLE = `create table if not exists progress (
   code text primary key,
+  name text,
   paws integer not null default 0,
   solved integer not null default 0,
   open jsonb,
@@ -35,20 +36,21 @@ export function progressStore(plain: Query) {
   const query = withTable(plain);
   return {
     async load(code: string) {
-      const { rows } = await query("select code, paws, solved, open from progress where code = $1", [code]);
+      const { rows } = await query("select code, name, paws, solved, open from progress where code = $1", [code]);
       return (rows[0] as Saved | undefined) ?? null;
     },
     /** Counts never go down, so an older page left open on another device can't undo newer progress. */
-    async save(code: string, { paws, solved, open }: Progress) {
+    async save(code: string, { name, paws, solved, open }: Progress) {
       const { rows } = await query(
-        `insert into progress (code, paws, solved, open) values ($1, $2, $3, $4)
+        `insert into progress (code, name, paws, solved, open) values ($1, $2, $3, $4, $5)
          on conflict (code) do update set
+           name = coalesce(excluded.name, progress.name),
            paws = greatest(progress.paws, excluded.paws),
            solved = greatest(progress.solved, excluded.solved),
            open = excluded.open,
            saved_at = now()
-         returning code, paws, solved, open`,
-        [code, paws, solved, open && JSON.stringify(open)],
+         returning code, name, paws, solved, open`,
+        [code, name, paws, solved, open && JSON.stringify(open)],
       );
       return rows[0] as Saved;
     },

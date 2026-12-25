@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useReducer, useRef, useState } from "react";
 
 import { DogCard, SmallerStep } from "@/components/app/dog-card";
+import { NameForm } from "@/components/app/name-form";
 import { ProgressPanel } from "@/components/app/progress-panel";
 import { QuestionForm } from "@/components/app/question-form";
 import { SoundButton } from "@/components/app/sound-button";
@@ -48,6 +49,7 @@ export function Tutor() {
   const [answerProblem, setAnswerProblem] = useState("");
   const [skippedRun, setSkippedRun] = useState(-1);
   const [readingIsSlow, setReadingIsSlow] = useState(false);
+  const [skippedName, setSkippedName] = useState(false);
 
   const questionBox = useRef<HTMLTextAreaElement>(null);
   const answerBox = useRef<HTMLInputElement>(null);
@@ -63,7 +65,9 @@ export function Tutor() {
   const { step, plan } = s;
   const watching = step === "watch";
   const solved = step === "practice" || step === "done";
-  const dog = dogSays(s, readingIsSlow);
+  // Asked once, before the first answer. Skipping it, or just typing a question, is fine.
+  const askingName = step === "ask" && progress.loaded && !s.name && !skippedName && s.solved === 0;
+  const dog = dogSays(s, readingIsSlow, askingName);
 
   // Only a saved question has tries before the first answer.
   const returning = step === "answer" && s.tries.length > 0;
@@ -131,18 +135,20 @@ export function Tutor() {
 
   function load(next: Plan) {
     fillBoxes(next);
+    setSkippedName(true);
     dispatch({ type: "load", plan: next });
   }
 
-  function restore({ paws, solved, open }: Saved) {
+  function restore({ name, paws, solved, open }: Saved) {
     const untouched = step === "ask" && !question && !photo;
     if (untouched && open) fillBoxes(open.plan);
-    dispatch({ type: "restore", paws, solved, open: untouched ? open : null });
+    dispatch({ type: "restore", name, paws, solved, open: untouched ? open : null });
   }
 
   function startOver() {
     reading.current?.abort();
     teaching.current?.abort();
+    setSkippedName(false);
     dispatch({ type: "startOver" });
   }
 
@@ -160,6 +166,7 @@ export function Tutor() {
     reading.current?.abort();
     const controller = new AbortController();
     reading.current = controller;
+    setSkippedName(true); // starting a question is an answer too
     dispatch({ type: "read" });
 
     let notice = SAY.busy;
@@ -258,7 +265,16 @@ export function Tutor() {
         </Link>
         <div className="flex items-center gap-2">
           <SoundButton />
-          <ProgressPanel paws={s.paws} solved={s.solved} saving={progress.saving} code={progress.code} onBringBack={progress.bringBack} onStartFresh={progress.startFresh} />
+          <ProgressPanel
+            name={s.name}
+            onName={(name) => dispatch({ type: "name", name })}
+            paws={s.paws}
+            solved={s.solved}
+            saving={progress.saving}
+            code={progress.code}
+            onBringBack={progress.bringBack}
+            onStartFresh={progress.startFresh}
+          />
         </div>
       </header>
 
@@ -393,8 +409,10 @@ export function Tutor() {
           )}
         </div>
 
-        <DogCard ref={dogCard} className="max-md:order-2" mood={dog.mood} text={dog.text} dots={dog.dots}>
-          {step === "wrong" && s.lesson?.smaller ? (
+        <DogCard ref={dogCard} className={askingName ? "max-md:order-first" : "max-md:order-2"} mood={dog.mood} text={dog.text} dots={dog.dots}>
+          {askingName ? (
+            <NameForm onName={(name) => dispatch({ type: "name", name })} onSkip={() => setSkippedName(true)} />
+          ) : step === "wrong" && s.lesson?.smaller ? (
             <SmallerStep
               key={s.lesson.message}
               {...s.lesson.smaller}

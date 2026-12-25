@@ -32,7 +32,7 @@ To go live, import the repo in Vercel and add `SERV_API_KEY` under Environment V
 
 Progress is kept in [Neon](https://neon.tech), a Postgres database. In your Vercel project, open Storage, create a Neon database and connect it. That adds `DATABASE_URL`, and the app makes its own table the first time someone answers a question. To use it on your computer, put the same `DATABASE_URL` in `.env.local`.
 
-There are no accounts. Each device gets a random code, and typing that code on another phone or computer carries on from there. We store the paw prints, how many questions were solved and the question the student is on. Never a name, an email or a photo.
+There are no accounts. Each device gets a random code, and typing that code on another phone or computer carries on from there. We store the first name or nickname the student gives, if they give one, the paw prints, how many questions were solved and the question they are on. We never store an email or a photo, and the name is never sent to the AI.
 
 Without a database the app works the same, but progress lasts only until the page is closed.
 

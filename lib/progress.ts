@@ -3,8 +3,10 @@ import type { Session, Try } from "./session";
 
 export const MOST_TRIES = 50;
 
-/** What is kept for one student. There is no name or email: the code is the only way back to it. */
+/** What is kept for one student. There is no email or password: the code is the only way back to it. */
 export type Progress = {
+  /** A first name or nickname, if they gave one. */
+  name: string | null;
   /** Questions right on the first try. */
   paws: number;
   /** Every question they got right in the end. */
@@ -19,14 +21,14 @@ export type Saved = Progress & { code: string };
 export type ProgressReply = { saving: boolean; saved: Saved | null };
 
 export function progressOf(s: Session): Progress {
-  const { paws, solved } = s;
-  if (s.step === "practice" && s.next) return { paws, solved, open: { plan: s.next, tries: [] } };
+  const { name, paws, solved } = s;
+  if (s.step === "practice" && s.next) return { name, paws, solved, open: { plan: s.next, tries: [] } };
   const stillOpen = s.step === "answer" || s.step === "watch" || s.step === "wrong";
-  return { paws, solved, open: stillOpen && s.plan ? { plan: s.plan, tries: s.tries.slice(-MOST_TRIES) } : null };
+  return { name, paws, solved, open: stillOpen && s.plan ? { plan: s.plan, tries: s.tries.slice(-MOST_TRIES) } : null };
 }
 
-/** Opening a question isn't progress. Answering one is. */
-export const isWorthSaving = (p: Progress) => p.solved > 0 || !!p.open?.tries.length;
+/** Opening a question isn't progress. Giving a name or answering is. */
+export const isWorthSaving = (p: Progress) => !!p.name || p.solved > 0 || !!p.open?.tries.length;
 
 // No 0, 1, I, L or O, which look alike when a child copies the code.
 const LETTERS = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";

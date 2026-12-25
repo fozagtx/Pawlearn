@@ -11,6 +11,7 @@ const ask = async (method: "GET" | "PUT" | "POST" | "DELETE", body?: string): Pr
 /** Brings saved progress back when the page opens, then saves after every answer. */
 export function useProgress(session: Session, onRestore: (saved: Saved) => void, onStartOver: () => void) {
   const [saving, setSaving] = useState(true);
+  const [loaded, setLoaded] = useState(false);
   const [code, setCode] = useState<string | null>(null);
   // One request at a time, so an older save can't land after a newer one or make a second code.
   const queue = useRef<Promise<unknown>>(Promise.resolve());
@@ -33,7 +34,8 @@ export function useProgress(session: Session, onRestore: (saved: Saved) => void,
         setCode(saved.code);
         restore(saved);
       })
-      .catch(() => !left && setSaving(false));
+      .catch(() => !left && setSaving(false))
+      .finally(() => !left && setLoaded(true));
     return () => {
       left = true;
     };
@@ -84,5 +86,5 @@ export function useProgress(session: Session, onRestore: (saved: Saved) => void,
     return null;
   }
 
-  return { saving, code, bringBack, startFresh };
+  return { loaded, saving, code, bringBack, startFresh };
 }

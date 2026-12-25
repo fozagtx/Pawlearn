@@ -24,6 +24,8 @@ export type Session = {
   lesson: Lesson | null;
   /** The same story with new numbers, ready for Next one. */
   next: Plan | null;
+  /** What the student asked to be called. The dog uses it, and the AI never gets it. */
+  name: string | null;
   /** Questions right on the first try. */
   paws: number;
   /** Every question right in the end. */
@@ -42,6 +44,7 @@ export const START: Session = {
   tries: [],
   lesson: null,
   next: null,
+  name: null,
   paws: 0,
   solved: 0,
   notice: null,
@@ -59,11 +62,12 @@ export type Action =
   | { type: "sceneEnded" }
   | { type: "watchAgain" }
   | { type: "newQuestion" }
+  | { type: "name"; name: string }
   /** Adds saved progress, and opens the saved question if the student hasn't started another. */
-  | { type: "restore"; paws: number; solved: number; open: { plan: Plan; tries: Try[] } | null }
+  | { type: "restore"; name: string | null; paws: number; solved: number; open: { plan: Plan; tries: Try[] } | null }
   | { type: "startOver" };
 
-const clear = (s: Session): Session => ({ ...START, paws: s.paws, solved: s.solved, run: s.run + 1 });
+const clear = (s: Session): Session => ({ ...START, name: s.name, paws: s.paws, solved: s.solved, run: s.run + 1 });
 const begin = (s: Session, plan: Plan): Session => ({ ...clear(s), step: "answer", plan });
 
 /** Shows the lesson. A replay lesson also starts the scene again at half speed. */
@@ -108,8 +112,10 @@ export function reduce(s: Session, action: Action): Session {
       return { ...s, run: s.run + 1, slow: false };
     case "newQuestion":
       return clear(s);
+    case "name":
+      return { ...s, name: action.name };
     case "restore": {
-      const counted = { ...s, paws: s.paws + action.paws, solved: s.solved + action.solved };
+      const counted = { ...s, name: s.name ?? action.name, paws: s.paws + action.paws, solved: s.solved + action.solved };
       return s.step === "ask" && action.open ? { ...begin(counted, action.open.plan), tries: action.open.tries } : counted;
     }
     case "startOver":
@@ -126,6 +132,17 @@ export function sameMistakeAgain(plan: Plan, tries: Try[]) {
 }
 
 export const backupLesson = (plan: Plan, answer: number): Lesson => ({ tool: "backup", message: explain(plan, answer) });
+
+export const LONGEST_NAME = 20;
+
+/** Tidies a typed name. Gives null when there is nothing left. */
+export function readName(text: string) {
+  const name = text
+    .replace(/\p{Cc}/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return [...name].slice(0, LONGEST_NAME).join("").trim() || null;
+}
 
 export const LONGEST_QUESTION = 500;
 
@@ -144,23 +161,26 @@ export const WHY: Record<Reason, string> = {
   "can't be read": SAY.badPhoto,
 };
 
-/** What the dog says and how it looks at each step. */
-export function dogSays(s: Session, readingIsSlow = false): { mood: "wait" | "think" | "happy"; text: string; dots?: boolean } {
+/** What the dog says and how it looks at each step. `asking` is while it waits to hear the student's name. */
+export function dogSays(s: Session, readingIsSlow = false, asking = false): { mood: "wait" | "think" | "happy"; text: string; dots?: boolean } {
+  const comma = s.name ? `, ${s.name}` : "";
   switch (s.step) {
     case "ask":
-      return s.notice ? { mood: "think", text: s.notice } : { mood: "wait", text: "Which one are you stuck on?" };
+      if (s.notice) return { mood: "think", text: s.notice };
+      if (asking) return { mood: "wait", text: "Hi! What should we call you?" };
+      return { mood: "wait", text: s.name ? `Hi ${s.name}! Which one are you stuck on?` : "Which one are you stuck on?" };
     case "reading":
       return { mood: "wait", text: readingIsSlow ? "Still reading. Nearly there." : "Reading your question.", dots: true };
     case "answer":
       // Only a saved question starts with tries.
-      return { mood: "wait", text: s.tries.length > 0 ? "Welcome back! Have another go." : "What do you think? A guess is fine." };
+      return { mood: "wait", text: s.tries.length > 0 ? `Welcome back${comma}! Have another go.` : "What do you think? A guess is fine." };
     case "watch":
       return { mood: "wait", text: "Let’s see what happens." };
     case "wrong":
       return s.lesson ? { mood: "think", text: s.lesson.message } : { mood: "think", text: "Let me think.", dots: true };
     case "practice":
-      return { mood: "happy", text: s.next ? "That’s it! Now try these numbers." : "That’s it! You worked it out." };
+      return { mood: "happy", text: s.next ? `That’s it${comma}! Now try these numbers.` : `That’s it${comma}! You worked it out.` };
     case "done":
-      return { mood: "happy", text: "You’ve got this one." };
+      return { mood: "happy", text: `You’ve got this one${comma}.` };
   }
 }
