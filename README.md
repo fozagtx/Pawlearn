@@ -94,12 +94,16 @@ These are the topics we have right now. More are coming soon.
 
 Pawlearn is live at [pawlearn.vercel.app](https://pawlearn.vercel.app).
 
-| Test on 25 December 2026 | Score |
-| --- | --- |
-| Questions read correctly | 78 of 78 |
-| Dog messages that give away the answer | 0 of 339 |
+We test it on 78 maths questions with known answers. They cover adding, taking away, multiplying, dividing, long questions and algebra. Eight of them can't be answered, to check that Pawlearn says so.
 
-These scores are from the model used before, Gemini 3.5 Flash Lite. Qwen4 35B has not been scored yet. Two earlier runs that day read 75 and 76 of the 78, so expect an occasional miss. The numbers it read are always shown, and you can fix them. No teacher or student has tested it yet.
+| Test in December 2026 | Current AI, Qwen4 35B | Earlier AI, Gemini 3.5 Flash Lite |
+| --- | --- | --- |
+| Questions read correctly | 9 of 9 tried so far | 78 of 78 |
+| Dog messages that give away the answer | 0 of 3 tried so far | 0 of 339 |
+
+The current AI has not done all 78 yet. Expect an occasional miss: two earlier runs of the 78 scored 75 and 76. The numbers it read are always shown, and you can fix them. No teacher or student has tested it yet.
+
+Adaption allows 25 AI calls a minute, and a question takes about 2. When they run out, the app asks you to try again. The examples and plain typed equations still work.
 
 It can't do powers such as x², square roots, two equations at once, or more than 4 sums.
 

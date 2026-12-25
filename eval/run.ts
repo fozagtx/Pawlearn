@@ -4,6 +4,7 @@
  */
 import { writeFile } from "node:fs/promises";
 
+import { model } from "../lib/agent/model";
 import { buildScene } from "../lib/agent/scene-agent";
 import { teach } from "../lib/agent/tutor-agent";
 import { isEquation, tellsAnswer, type Equation, type Task } from "../lib/equation";
@@ -118,7 +119,7 @@ if (process.argv[2] !== "words") {
   console.log(`Tutor agent: ${messages.length} messages, ${leaks} give away the answer, ${backups} are backups`);
 
   lines.push(
-    `Run on ${new Date().toISOString().slice(0, 10)}.`,
+    `Run on ${new Date().toISOString().slice(0, 10)} with ${model.modelId}.`,
     "",
     "| Test | Score |",
     "|---|---|",
